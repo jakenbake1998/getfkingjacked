@@ -419,6 +419,38 @@ body.is-dragging{user-select:none;-webkit-user-select:none}
 
 /* v1.8 */
 .ex.dragging{transition:none!important;will-change:transform}
+.cal{padding:14px 12px 12px}
+.cal-top{display:flex;align-items:center;justify-content:space-between;margin:0 2px 8px}
+.cal-top b{font:800 20px/1 var(--display);letter-spacing:.01em}
+.cal-nav{width:36px;height:36px;border-radius:10px;background:var(--panel2);font-size:22px;line-height:1}
+.cal-nav:disabled{opacity:.3}
+.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.cal-h span{color:var(--muted);font-size:12px;font-weight:700;padding:4px 0}
+.cal-d{height:42px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:10px;font-weight:600;font-size:15px;color:var(--ink)}
+.cal-d:disabled{color:var(--ink);opacity:1}
+.cal-d.fut{opacity:.35}
+.cal-d i{width:6px;height:6px;border-radius:50%;background:transparent}
+.cal-d.on i{background:var(--pin)}
+.cal-d.on span{color:var(--pin);font-weight:800}
+.cal-d.today{outline:1.5px solid var(--line);background:var(--panel2)}
+.cal-d.sel{background:var(--pin)}
+.cal-d.sel span{color:var(--bg)}
+.cal-d.sel i{background:var(--bg)}
+.cal-peek{margin:10px 2px 0;padding-top:10px;border-top:1px solid var(--line)}
+.cal-pk{margin-bottom:8px}
+.cal-pk-t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.cal-pk-t b{font-size:16px}
+.cal-pk-t span{color:var(--muted);font-size:13px}
+.cal-pk small{display:block;color:var(--muted);font-size:13px;line-height:1.35;margin-top:2px}
+.cal-hint{color:var(--muted);font-size:12px;opacity:.8}
+.ex[data-i]{position:relative}
+.ex-head{position:relative;z-index:1;background:var(--panel);touch-action:pan-y}
+.ex-swipe{position:absolute;right:0;top:0;height:76px;display:flex;gap:6px;padding:8px;z-index:0;visibility:hidden}
+.ex.swiped .ex-swipe{visibility:visible}
+.ex-swipe button{width:66px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:18px;font-weight:800}
+.ex-swipe button span{font-size:12px;font-weight:700}
+.ex-swipe .sw-rep{background:var(--panel2)}
+.ex-swipe .sw-skip{background:rgba(255,90,80,.16);color:var(--hurt)}
 .ex.pressing:not(.dragging){transition:transform .3s ease;transform:scale(.985)}
 .chart{touch-action:none}
 .day-title{text-transform:uppercase;letter-spacing:.005em}
@@ -560,12 +592,12 @@ p,.sub,.tip,.coach-b,.steps-list li,.inj-tip,.about-note,.empty,.avoid,.ex-meta,
 <nav class="tabs" id="tabs"></nav>
 <div id="detail"></div>
 <div id="overlay"></div>
-<script src="js/data.js?v=3.8"></script>
-<script src="js/exinfo.js?v=3.8"></script>
-<script src="js/figure.js?v=3.8"></script>
-<script src="js/poses.js?v=3.8"></script>
-<script src="js/figure3d.js?v=3.8"></script>
-<script src="js/engine.js?v=3.8"></script>
-<script src="js/app.js?v=3.8"></script>
+<script src="js/data.js?v=3.9"></script>
+<script src="js/exinfo.js?v=3.9"></script>
+<script src="js/figure.js?v=3.9"></script>
+<script src="js/poses.js?v=3.9"></script>
+<script src="js/figure3d.js?v=3.9"></script>
+<script src="js/engine.js?v=3.9"></script>
+<script src="js/app.js?v=3.9"></script>
 </body>
 </html>

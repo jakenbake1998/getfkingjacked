@@ -67,8 +67,8 @@
   }
   const eachSide = (ex) => (ex && ex.side ? ' each ' + ex.side : ''); // one side at a time: reps are per side
   function setLine(ex, it) {
-    const s = it.sets[0];
-    const n = it.sets.length;
+    const s = it.sets.find((x) => !x.warm) || it.sets[0];
+    const n = it.sets.filter((x) => !x.warm).length;
     if (ex.unit === 'lb') return n + ' sets of ' + s.r + eachSide(ex) + ' at ' + fmtW(s.w) + ' lb';
     if (ex.unit === 'sec') return n + ' rounds of ' + s.r + ' sec' + eachSide(ex);
     return n + ' sets of ' + s.r + ' reps' + eachSide(ex);
@@ -206,7 +206,7 @@
   function previewCard(it, i) {
     const ex = E.exInfo(it.ex);
     const note = E.S.notes[it.ex];
-    return `<div class="ex" data-i="${i}" data-key="ex-${it.ex}"><div class="ex-head">
+    return `<div class="ex" data-i="${i}" data-key="ex-${it.ex}"><div class="ex-swipe"><button class="sw-rep" data-act="detailv" data-i="${i}" data-v="replace">⇄<span>Replace</span></button><button class="sw-skip" data-act="rmex" data-i="${i}">−<span>Skip</span></button></div><div class="ex-head">
       <button class="ex-open" data-act="detail" data-i="${i}">${thumb(it.ex)}
         <span class="ex-main"><span class="ex-name">${esc(ex.name)}</span>
         <span class="ex-meta">${setLine(ex, it)}${it.first ? ' <span class="first">New lift: start light</span>' : ''}${it.maxed ? ' <span class="first">Ready for heavier weights</span>' : ''}</span></span></button>
@@ -246,12 +246,12 @@
   function sessionCard(it, i) {
     const ex = E.exInfo(it.ex);
     const done = it.sets.every((s) => s.done);
-    const nDone = it.sets.filter((s) => s.done).length;
+    const work = it.sets.filter((s) => !s.warm), nDone = work.filter((s) => s.done).length; // warm-up sets don't count toward "x / y sets"
     return `<div class="ex ${done ? 'done' : ''}" data-i="${i}" data-key="ex-${it.ex}">
-      <div class="ex-head">
+      <div class="ex-swipe"><button class="sw-rep" data-act="detailv" data-i="${i}" data-v="replace">⇄<span>Replace</span></button><button class="sw-skip" data-act="rmex" data-i="${i}">−<span>Skip</span></button></div><div class="ex-head">
         <button class="ex-open" data-act="detail" data-i="${i}">${thumb(it.ex)}
           <span class="ex-main"><span class="ex-name">${esc(ex.name)}</span>
-          <span class="ex-meta">${done ? '<span class="donechip">Done</span> ' : ''}${nDone} / ${it.sets.length} sets</span></span></button>
+          <span class="ex-meta">${done ? '<span class="donechip">Done</span> ' : ''}${nDone} / ${work.length} sets</span></span></button>
         <button class="ex-more" data-act="exmenu" data-i="${i}" aria-label="Options for ${esc(ex.name)}">⋯</button>
       </div>
     </div>`;
@@ -724,7 +724,33 @@
   function renderLog() {
     const H = E.S.history.slice().reverse();
     app.innerHTML = `<div class="top"><div><div class="kicker">${E.S.history.length} workouts</div><h1>Log</h1></div></div>
+      ${monthCal()}
       ${H.length ? H.map(logCard).join('') : '<div class="empty">Finished workouts show up here.</div>'}`;
+  }
+  // v3.9: one calendar month at a time, a dot under each day you worked out
+  const dkey = (d) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  function monthCal() {
+    const now = new Date(), off = ui.calOff || 0;
+    const m0 = new Date(now.getFullYear(), now.getMonth() + off, 1);
+    const y = m0.getFullYear(), m = m0.getMonth(), days = new Date(y, m + 1, 0).getDate();
+    const byDay = {};
+    E.S.history.forEach((h) => { const k = dkey(new Date(h.date)); (byDay[k] = byDay[k] || []).push(h.id); });
+    const cells = [];
+    for (let k = 0; k < m0.getDay(); k++) cells.push('<span></span>');
+    for (let d = 1; d <= days; d++) {
+      const dt = new Date(y, m, d), ids = byDay[dkey(dt)], today = dkey(dt) === dkey(now), future = dt > now;
+
+      const key = dkey(dt);
+      cells.push(`<button class="cal-d ${ids ? 'on' : ''} ${today ? 'today' : ''} ${future ? 'fut' : ''} ${ui.calSel === key ? 'sel' : ''}" ${ids ? `data-act="calday" data-k="${key}"` : 'disabled'}><span>${d}</span><i></i></button>`);
+    }
+    const selH = ui.calSel ? E.S.history.filter((h) => dkey(new Date(h.date)) === ui.calSel) : [];
+    const peek = selH.length ? `<div class="cal-peek">${selH.map((h) => `<div class="cal-pk"><div class="cal-pk-t"><b>${esc(DAYS[h.day] ? DAYS[h.day].name : h.day)}</b><span>${fmtTime(h.date)}${h.minutes ? ' · ' + h.minutes + ' min' : ''}</span></div><small>${esc(h.entries.map((en) => E.exInfo(en.ex).name).join(', '))}</small></div>`).join('')}<div class="cal-hint">Tap the day again to jump to it</div></div>` : '';
+    return `<div class="card cal">
+      <div class="cal-top"><button class="cal-nav" data-act="calm" data-d="-1" aria-label="Previous month">‹</button><b>${m0.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b><button class="cal-nav" data-act="calm" data-d="1" aria-label="Next month" ${off >= 0 ? 'disabled' : ''}>›</button></div>
+      <div class="cal-g cal-h">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w) => `<span>${w}</span>`).join('')}</div>
+      <div class="cal-g">${cells.join('')}</div>
+      ${peek}
+    </div>`;
   }
   function logCard(h) {
     const day = DAYS[h.day];
@@ -993,6 +1019,14 @@
       case 'dview': ui.detail.view = el.dataset.v; ui.detail.tab = 0; ui.detail.q = ''; renderDetail(); $('#detail .detail').scrollTop = 0; break;
       case 'dtab': ui.detail.tab = +el.dataset.k; renderDetail(); break;
       case 'repall': ui.detail.all = true; renderDetail(); break;
+      case 'calm': ui.calOff = Math.min(0, (ui.calOff || 0) + +el.dataset.d); ui.calSel = null; render(); break;
+      case 'calday': { // first tap: highlight and show what you did; second tap: jump to it in the list
+        const k = el.dataset.k;
+        if (ui.calSel !== k) { ui.calSel = k; render(); break; }
+        const hs = E.S.history.filter((h) => dkey(new Date(h.date)) === k); const id = hs.length ? hs[hs.length - 1].id : null;
+        ui.calSel = null; ui.openLog = id; render();
+        const c = id && app.querySelector(`.card[data-id="${id}"]`); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        break; }
       case 'restpick': restSheet(); break;
       case 'restset': { const plan = curPlan(); const it = plan.items[ui.detail.i]; it.rest = +el.dataset.k; E.S.rest[it.ex] = it.rest; E.save(); closeSheet(); renderDetail(); render(); break; }
       case 'savenote': { const it = curPlan().items[ui.detail.i]; const v = $('#ex-note').value.trim(); if (v) E.S.notes[it.ex] = v; else delete E.S.notes[it.ex]; E.save(); toast('Note saved'); ui.detail.view = 'main'; renderDetail(); break; }
@@ -1254,6 +1288,40 @@
   document.addEventListener('pointerup', endDrag);
   document.addEventListener('pointercancel', endDrag);
   document.addEventListener('contextmenu', (ev) => { if (ev.target.closest && ev.target.closest('.ex-head')) ev.preventDefault(); });
+
+  // ---------------- v3.9: swipe an exercise left for Replace / Skip ----------------
+  const SW_OPEN = 152;
+  let swipe2 = null, swOpen = null;
+  const swSet = (head, x, anim) => { head.style.transition = anim ? 'transform .24s cubic-bezier(.2,.8,.2,1)' : 'none'; head.style.transform = x ? `translateX(${x}px)` : ''; };
+  const swClose = () => { if (swOpen) { swSet(swOpen, 0, true); swOpen.closest('.ex').classList.remove('swiped'); swOpen = null; } };
+  document.addEventListener('pointerdown', (ev) => {
+    if (!E.S || ui.detail) return;
+    const head = ev.target.closest && ev.target.closest('.ex[data-i] .ex-head');
+    if (swOpen && head !== swOpen && !(ev.target.closest && ev.target.closest('.ex-swipe'))) swClose();
+    if (!head || ev.target.closest('.ex-more')) return;
+    swipe2 = { head, id: ev.pointerId, x: ev.clientX, y: ev.clientY, base: head === swOpen ? -SW_OPEN : 0, on: false };
+  });
+  document.addEventListener('pointermove', (ev) => {
+    if (!swipe2 || ev.pointerId !== swipe2.id || drag) return;
+    const dx = ev.clientX - swipe2.x, dy = ev.clientY - swipe2.y;
+    if (!swipe2.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swipe2 = null; return; }
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+      swipe2.on = true; cancelHold(); const cd = swipe2.head.closest('.ex'); cd.querySelector('.ex-swipe').style.height = swipe2.head.offsetHeight + 'px'; cd.classList.add('swiped');
+    }
+    const x = Math.min(0, Math.max(-SW_OPEN - 30, swipe2.base + dx));
+    swSet(swipe2.head, x, false); swipe2.cur = -x;
+  });
+  const swEnd = (ev) => {
+    if (!swipe2 || ev.pointerId !== swipe2.id) return;
+    const st = swipe2; swipe2 = null;
+    if (!st.on) { if (st.head === swOpen) { swClose(); eatClick = true; setTimeout(() => (eatClick = false), 350); } return; }
+    eatClick = true; setTimeout(() => (eatClick = false), 350);
+    if (st.cur > SW_OPEN * 0.45) { swSet(st.head, -SW_OPEN, true); swOpen = st.head; }
+    else { swSet(st.head, 0, true); st.head.closest('.ex').classList.remove('swiped'); if (swOpen === st.head) swOpen = null; }
+  };
+  document.addEventListener('pointerup', swEnd);
+  document.addEventListener('pointercancel', swEnd);
 
   // ---------------- swipe down to close sheets and the exercise screen ----------------
   let swipe = null;

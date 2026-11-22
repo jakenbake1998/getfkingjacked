@@ -458,6 +458,14 @@
   // ---------- session ----------
   function startWorkout(plan) {
     S.current = Object.assign({}, plan, { startedAt: new Date().toISOString() });
+    // v3.9: a lighter warm-up set before the first big weighted lift (or the first weighted lift if there's no big one)
+    S.current.items = (plan.items || []).map((it) => Object.assign({}, it, { sets: it.sets.map((x) => Object.assign({}, x)) }));
+    const its = S.current.items;
+    const wIt = its.find((it) => EX[it.ex] && EX[it.ex].unit === 'lb' && EX[it.ex].kind === 'big') || its.find((it) => EX[it.ex] && EX[it.ex].unit === 'lb');
+    if (wIt && !wIt.sets.some((x) => x.warm)) {
+      const ex = EX[wIt.ex], w0 = wIt.sets[0] || { w: 0 };
+      if (w0.w > 0) wIt.sets.unshift({ w: roundW(w0.w * 0.5, ex), r: 10, tr: 10, warm: true, done: false });
+    }
     save();
   }
   function finishWorkout() {
