@@ -430,6 +430,10 @@
     reverse_curl: 'over', cable_lateral: 'neutral', face_pull: 'neutral', pallof: 'neutral', woodchop: 'neutral', db_thruster: 'neutral',
     fb_arnolddumbbellpress: 'under', fb_renegaderow: 'neutral', fb_australianchinup: 'over', fb_trxrow: 'neutral', fb_uprightrow: 'over', fb_barbellshrug: 'over',
     farmers_walk: 'neutral', kb_farmers_walk: 'neutral',
+    standing_arnold: 'under', sa_db_press: 'over', seated_rear_delt: 'neutral', underhand_rear_delt: 'under', cable_rear_delt_fly: 'neutral', cable_front_raise: 'over', lat_to_front: 'over',
+    btb_cable_lateral: 'neutral', kb_bottoms_up: 'neutral', prone_y: 'neutral', prone_t: 'over', prone_w: 'neutral', kb_row: 'neutral', kb_bo_row: 'neutral', rev_bb_row: 'under', pendlay_row: 'over',
+    tbar_row: 'neutral', hk_cable_row: 'neutral', wide_pulldown: 'over', rev_pulldown: 'under', vbar_pulldown: 'neutral', wide_pullup: 'over', neg_pullup: 'over', dead_hang: 'over',
+    db_shrug: 'neutral', cross_hammer: 'neutral', zottman_curl: 'under', db_squeeze_press: 'neutral', db_sldl: 'over', db_rdl_row: 'neutral', db_woodchop: 'neutral',
   };
   // Hands that rest on the floor, a bench or a box (push-ups, all fours, the bench hand on a dumbbell row): open and flat, palm down
   function plantedHands(def) {
@@ -486,7 +490,64 @@
   const scenes = {};
   function tint(lvl) { return lvl === 1 ? RED : lvl === 2 ? ORANGE : null; }
   const lerp = (a, b, s) => (Array.isArray(a) ? a.map((x, i) => lerp(x, b[i], s)) : typeof a === 'number' ? a + (b - a) * s : a);
+  // Motion capture: one looping rep of real joint angles (window.MOCAP). Turn off with localStorage gfj.mocap = '0' to compare.
+  const mocapOn = () => { try { return localStorage.getItem('gfj.mocap') !== '0'; } catch (e) { return true; } };
+  const polishOn = () => { try { return localStorage.getItem('gfj.polish') !== '0'; } catch (e) { return true; } };
+  const clipOf = (def) => (def.mocap && window.MOCAP && mocapOn() ? window.MOCAP[def.mocap] : null);
+  function cr(arr, u) { // periodic Catmull-Rom through the clip's frames
+    const n = arr.length, x = (((u % 1) + 1) % 1) * n, i = Math.floor(x), f = x - i;
+    const at = (k) => arr[((i + k) % n + n) % n];
+    const one = (p0, p1, p2, p3) => 0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
+    const a = at(-1), b = at(0), c = at(1), d = at(2);
+    return Array.isArray(b) ? b.map((_, j) => one(a[j], b[j], c[j], d[j])) : one(a, b, c, d);
+  }
   function poseAt(def, s) {
+    const clip = clipOf(def);
+    if (clip) { // s is the raw phase of the rep; s >= 1 (still frames, thumbnails) shows the bottom of the rep
+      const u = s >= 1 ? clip.peak : s;
+      const o = poseAB(def, Math.max(0, Math.min(1, cr(clip.depth, u))));
+      Object.keys(clip.keys).forEach((k) => (o[k] = cr(clip.keys[k], u)));
+      return o;
+    }
+    return poseAB(def, s);
+  }
+  // ---------- v4.0 motion polish: smoother timing, joints that follow through, a body that reacts ----------
+  // Minimum-jerk move (the speed curve real reaches follow) with a short hold at each end of the rep.
+  function ease2(p) {
+    p = ((p % 1) + 1) % 1;
+    const HOLD = 0.08, MOVE = 0.5 - HOLD; // hold at a, move a->b, hold at b, move b->a
+    const mj = (x) => x * x * x * (10 - 15 * x + 6 * x * x);
+    if (p < HOLD / 2) return 0;
+    if (p < HOLD / 2 + MOVE) return mj((p - HOLD / 2) / MOVE);
+    if (p < 0.5 + HOLD / 2) return 1;
+    if (p < 0.5 + HOLD / 2 + MOVE) return 1 - mj((p - 0.5 - HOLD / 2) / MOVE);
+    return 0;
+  }
+  // How far each joint trails the one it hangs from (fraction of a rep): the torso leads, head, forearms and shins follow.
+  const LAG = { hd: 0.035, fa: 0.03, fabd: 0.03, sh: 0.02, slabd: 0.02, tw: 0.015 };
+  const avg = (v) => (Array.isArray(v) ? (v[0] + v[1]) / 2 : v || 0);
+  const clampN = (x, m) => Math.max(-m, Math.min(m, x));
+  // The live pose for phase ph (0..1) of the rep at time now (ms): what the animation loop plays.
+  function poseLive(def, ph, now) {
+    const clip = clipOf(def);
+    const o = clip ? poseAt(def, ph) : poseAB(def, ease2(ph), (k) => ease2(ph - (LAG[k] || 0)));
+    const upright = (def.root === 'ankle' || (def.ground || []).some((g) => /ankle/.test(g))) && !def.mat && !def.roll && !def.fit;
+    if (!clip && upright && def.b) {
+      // lifting the arms out front or overhead tips the body back a touch to balance it (only when the move isn't a torso move)
+      const ta = def.a.t || 0, tb = def.b.t != null ? def.b.t : ta;
+      if (Math.abs(tb - ta) < 4) {
+        const dua = avg(o.ua) - avg(def.a.ua != null ? def.a.ua : o.ua);
+        o.t = (o.t || 0) - clampN(dua * 0.035, 3.5);
+      }
+      // the head stays level with the horizon: it gives back part of the torso's lean
+      const lean = (o.t || 0) - ta;
+      if (Math.abs(lean) > 2 && Math.abs(lean) < 70) o.hd = (o.hd || 0) - lean * 0.22;
+    }
+    // breathing: a slow rise and fall of the shoulders so a hold is never frozen
+    if (!def.pullbar && !def.dips) o.shrug = (o.shrug || 0) + 0.45 * Math.sin(now / 620);
+    return o;
+  }
+  function poseAB(def, s, sk) {
     const o = {};
     const keys = new Set(Object.keys(def.a).concat(Object.keys(def.b || {})));
     // a setting given in only one pose starts/ends at neutral (0) in the other, so the move actually happens
@@ -498,7 +559,7 @@
       if (a == null && b != null && ZERO[k]) a = neutral(b);
       if (b == null && a != null && ZERO[k] && def.b && Object.prototype.hasOwnProperty.call(def.b, k)) b = neutral(a);
       if (b == null) b = a;
-      o[k] = a == null ? b : lerp(a, b, s);
+      o[k] = a == null ? b : lerp(a, b, sk ? Math.max(0, Math.min(1, sk(k))) : s);
     });
     if (def.b && def.b.fit && s > 0.5) o.fit = def.b.fit; else if (def.a.fit) o.fit = def.a.fit;
     return o;
@@ -762,7 +823,7 @@
   const blob = (o, at, dirFrom, dirTo, fr) => { if (dirFrom) place(o, dirFrom, dirTo, fr, 1); o.position.copy(W3(at)); };
   function pose(s, k) {
     const { def, P, props } = s;
-    const { J, F, heel } = solve3(def, poseAt(def, k));
+    const { J, F, heel } = solve3(def, typeof k === 'object' ? k : poseAt(def, k));
     const tdir = nrm(sub(J.sho, J.hip));
     place(P.torso, J.hip, J.sho, F.torso, 1);
     blob(P.pelvis, add(J.hip, tdir, 2), J.hip, J.sho, F.torso);
@@ -984,7 +1045,8 @@
         h.cam.aspect = w / hh; h.cam.updateProjectionMatrix();
         if (!spin.drag && Math.abs(spin.v) > 0.0004) { spin.yaw += spin.v; spin.v *= 0.94; }
         frameCam(h.cam, s.view, w / hh, s.def.cam, spin.yaw);
-        pose(s, still ? 1 : F.ease(((now - t0) / (s.def.period || 2600)) % 1));
+        const clip = clipOf(s.def), ph = ((now - t0) / (clip ? clip.period : s.def.period || 2600)) % 1;
+        pose(s, still ? 1 : polishOn() ? poseLive(s.def, ph, now) : clip ? ph : F.ease(ph));
         h.r.render(s.scene, h.cam);
         requestAnimationFrame(loop);
       };
@@ -1037,6 +1099,7 @@
     warm() {},
     _solve: (id, k) => { const d = getDef(id); return d ? solve3(d, poseAt(d, k)).J : null; },
     snap: (id, k, size) => load().then(() => snap(id, k, size || 300)), // debugging / previews
+    live: (id, ph, now) => poseLive(getDef(id), ph, now || 0), // the polished pose at a phase (debugging / previews)
     style: figStyle,
     setStyle(v) { try { localStorage.setItem('gfj.figstyle', v); } catch (e) {} Object.keys(scenes).forEach((k) => { const sc = scenes[k]; sc.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); delete scenes[k]; }); if (hero) { hero.id = null; hero.el = null; } },
     setHonest(on) { try { localStorage.setItem('gfj.honest', on ? '1' : '0'); } catch (e) {} Object.keys(scenes).forEach((id) => { if (!hero || hero.id !== id) dispose(id); }); if (hero && hero.id) { const id = hero.id; dispose(id); hero.id = null; hero.el = null; } },

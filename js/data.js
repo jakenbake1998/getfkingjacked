@@ -340,6 +340,64 @@ window.GOALS = {
   tone: { name: 'Tone and lose weight', reps: { big: 12, mid: 12, iso: 15, core: 20 }, restScale: 0.4, repCap: 20 },
 };
 
+// ---------- v4.0: bigger library (from the Fitbod recording: shoulders, back, hamstrings; plus home dumbbell moves) ----------
+// Ids starting fb_ match lifts already imported from Fitbod history, so that history lines up with them.
+window.EXERCISES.push(
+  // Shoulders
+  { id: 'fb_arnolddumbbellpress', name: 'Arnold press', group: 'Shoulders', eq: ['dumbbell', 'bench'], kind: 'mid', unit: 'lb', start: 25, stress: { shoulder: 1 }, fitbod: ['Arnold Dumbbell Press', 'Arnold Press', 'Seated Arnold Press'] },
+  { id: 'standing_arnold', name: 'Standing Arnold press', group: 'Shoulders', eq: ['dumbbell'], kind: 'mid', unit: 'lb', start: 20, stress: { shoulder: 1 }, fitbod: ['Standing Arnold Press'] },
+  { id: 'sa_db_press', name: 'Single-arm dumbbell press', group: 'Shoulders', eq: ['dumbbell'], kind: 'mid', unit: 'lb', start: 25, side: 'arm', stress: { shoulder: 1 }, fitbod: ['Standing Single Arm Dumbbell Shoulder Press', 'Single Arm Overhead Press', 'Dumbbell Seated Single Arm Shoulder Press'] },
+  { id: 'seated_rear_delt', name: 'Seated rear delt raise', group: 'Shoulders', eq: ['dumbbell', 'bench'], kind: 'iso', unit: 'lb', start: 10, stress: {}, fitbod: ['Seated Dumbbell Rear Delt Raise', 'Dumbbell Rear Delt Raise'] },
+  { id: 'underhand_rear_delt', name: 'Underhand rear delt raise', group: 'Shoulders', eq: ['dumbbell'], kind: 'iso', unit: 'lb', start: 10, stress: {}, fitbod: ['Underhand Rear Delt Raise'] },
+  { id: 'cable_rear_delt_fly', name: 'Cable reverse fly', group: 'Shoulders', eq: ['cable'], kind: 'iso', unit: 'lb', start: 15, stress: {}, fitbod: ['Cable Rear Delt Fly', 'Cable Reverse Fly'] },
+  { id: 'cable_front_raise', name: 'Cable front raise', group: 'Shoulders', eq: ['cable'], kind: 'iso', unit: 'lb', start: 20, stress: {}, fitbod: ['Cable Front Raise'] },
+  { id: 'lat_to_front', name: 'Lateral-to-front raise', group: 'Shoulders', eq: ['dumbbell'], kind: 'iso', unit: 'lb', start: 8, stress: { shoulder: 1 }, fitbod: ['Dumbbell Lateral Raise To Front Raise', 'Side Laterals to Front Raise'] },
+  { id: 'btb_cable_lateral', name: 'Behind-the-back cable lateral raise', group: 'Shoulders', eq: ['cable'], kind: 'iso', unit: 'lb', start: 10, side: 'arm', stress: {}, fitbod: ['Behind the Back Cable Lateral Raise'] },
+  { id: 'kb_bottoms_up', name: 'Bottoms-up kettlebell press', group: 'Shoulders', eq: ['kettlebell'], kind: 'mid', unit: 'lb', start: 18, side: 'arm', stress: { wrist: 1 }, fitbod: ['Single Arm Bottoms-up Kettlebell Press'] },
+  { id: 'prone_y', name: "Prone Y's", group: 'Shoulders', eq: [], kind: 'iso', unit: 'bw', start: 12, stress: {}, fitbod: ["Prone Y's"] },
+  { id: 'prone_t', name: "Prone T's", group: 'Shoulders', eq: [], kind: 'iso', unit: 'bw', start: 12, stress: {}, fitbod: ["Prone T's"] },
+  { id: 'prone_w', name: "Prone W's", group: 'Shoulders', eq: [], kind: 'iso', unit: 'bw', start: 12, stress: {}, fitbod: ["Prone W's"] },
+  // Back
+  { id: 'fb_australianchinup', name: 'Inverted row (supine row)', group: 'Back', eq: ['barbell'], kind: 'big', unit: 'bw', start: 8, stress: {}, fitbod: ['Australian Chin Up', 'Inverted Row', 'Supine Row', 'Barbell Inverted Row'] },
+  { id: 'kb_row', name: 'Kettlebell row', group: 'Back', eq: ['kettlebell', 'bench'], kind: 'mid', unit: 'lb', start: 35, side: 'arm', stress: { elbow: 1 }, fitbod: ['Kettlebell Row', 'Single Arm Kettlebell Row'] },
+  { id: 'kb_bo_row', name: 'Kettlebell bent-over row', group: 'Back', eq: ['kettlebell'], kind: 'mid', unit: 'lb', start: 26, stress: { lowback: 1 }, fitbod: ['Kettlebell Alternating Row', 'Kettlebell Bent Over Row'] },
+  { id: 'fb_renegaderow', name: 'Renegade row', group: 'Back', eq: ['dumbbell'], kind: 'mid', unit: 'lb', start: 20, side: 'arm', stress: { wrist: 1 }, fitbod: ['Renegade Row'] },
+  { id: 'rev_bb_row', name: 'Reverse-grip barbell row', group: 'Back', eq: ['barbell'], kind: 'big', unit: 'lb', start: 85, stress: { lowback: 2, elbow: 1 }, fitbod: ['Reverse Grip Barbell Bent Over Row', 'Underhand Barbell Row'] },
+  { id: 'pendlay_row', name: 'Pendlay row', group: 'Back', eq: ['barbell'], kind: 'big', unit: 'lb', start: 95, stress: { lowback: 2 }, fitbod: ['Pendlay Row'] },
+  { id: 'tbar_row', name: 'T-bar row (landmine)', group: 'Back', eq: ['barbell'], kind: 'big', unit: 'lb', start: 45, stress: { lowback: 1 }, fitbod: ['T-Bar Row', 'Landmine Row'] },
+  { id: 'hk_cable_row', name: 'Half-kneeling cable row', group: 'Back', eq: ['cable'], kind: 'mid', unit: 'lb', start: 30, side: 'arm', stress: {}, fitbod: ['1/2 Kneeling Shotgun Row', 'Shotgun Row', 'Half Kneeling Cable Row'] },
+  { id: 'wide_pulldown', name: 'Wide-grip lat pulldown', group: 'Back', eq: ['cable'], kind: 'big', unit: 'lb', start: 80, stress: { shoulder: 1 }, fitbod: ['Wide Grip Lat Pulldown', 'Lat Pulldown'] },
+  { id: 'rev_pulldown', name: 'Reverse-grip pulldown', group: 'Back', eq: ['cable'], kind: 'mid', unit: 'lb', start: 70, stress: { elbow: 1 }, fitbod: ['Reverse Grip Pull Down', 'Reverse Grip Lat Pulldown'] },
+  { id: 'vbar_pulldown', name: 'V-bar pulldown', group: 'Back', eq: ['cable'], kind: 'mid', unit: 'lb', start: 70, stress: {}, fitbod: ['V-Bar Pulldown', 'Close Grip Lat Pulldown'] },
+  { id: 'wide_pullup', name: 'Wide-grip pull-up', group: 'Back', eq: ['pullup'], kind: 'big', unit: 'bw', start: 4, stress: { shoulder: 1, elbow: 1 }, fitbod: ['Wide Grip Pull Up'] },
+  { id: 'neg_pullup', name: 'Negative pull-up', group: 'Back', eq: ['pullup'], kind: 'mid', unit: 'bw', start: 5, stress: { elbow: 1 }, fitbod: ['Negative Pull Up'] },
+  { id: 'dead_hang', name: 'Dead hang', group: 'Back', eq: ['pullup'], kind: 'core', unit: 'sec', start: 30, stress: {}, fitbod: ['Dead Hang'] },
+  { id: 'db_pullover', name: 'Dumbbell pullover', group: 'Back', eq: ['dumbbell', 'bench'], kind: 'iso', unit: 'lb', start: 25, stress: { shoulder: 1 }, fitbod: ['Dumbbell Pullover'] },
+  { id: 'db_shrug', name: 'Dumbbell shrug', group: 'Back', eq: ['dumbbell'], kind: 'iso', unit: 'lb', start: 45, stress: {}, fitbod: ['Dumbbell Shrug'] },
+  { id: 'fb_barbellshrug', name: 'Barbell shrug', group: 'Back', eq: ['barbell'], kind: 'iso', unit: 'lb', start: 135, stress: {}, fitbod: ['Barbell Shrug'] },
+  // Hamstrings and hinges
+  { id: 'db_sldl', name: 'Dumbbell stiff-legged deadlift', group: 'Hamstrings', eq: ['dumbbell'], kind: 'big', unit: 'lb', start: 30, stress: { lowback: 1 }, fitbod: ['Dumbbell Stiff Legged Deadlift'] },
+  { id: 'fb_dumbbellgoodmorning', name: 'Dumbbell good morning', group: 'Hamstrings', eq: ['dumbbell'], kind: 'mid', unit: 'lb', start: 20, stress: { lowback: 1 }, fitbod: ['Dumbbell Good Morning'] },
+  { id: 'fb_goodmorning', name: 'Barbell good morning', group: 'Hamstrings', eq: ['barbell'], kind: 'mid', unit: 'lb', start: 65, stress: { lowback: 2 }, fitbod: ['Good Morning', 'Barbell Good Morning'] },
+  { id: 'sa_kb_deadlift', name: 'Single-arm kettlebell deadlift', group: 'Hamstrings', eq: ['kettlebell'], kind: 'mid', unit: 'lb', start: 35, side: 'arm', stress: {}, fitbod: ['Single Arm Kettlebell Deadlift'] },
+  { id: 'sl_kb_deadlift', name: 'Single-leg kettlebell deadlift', group: 'Hamstrings', eq: ['kettlebell'], kind: 'mid', unit: 'lb', start: 26, side: 'leg', stress: {}, fitbod: ['Single Leg Kettlebell Deadlift'] },
+  { id: 'sa_kb_swing', name: 'Single-arm kettlebell swing', group: 'Hamstrings', eq: ['kettlebell'], kind: 'mid', unit: 'lb', start: 26, side: 'arm', stress: { lowback: 1 }, fitbod: ['Single Arm Kettlebell Swing', 'Alternating Single Arm Kettlebell Swing'] },
+  { id: 'fb_sumodeadlift', name: 'Sumo deadlift', group: 'Hamstrings', eq: ['barbell'], kind: 'big', unit: 'lb', start: 135, stress: { lowback: 1, knee: 1 }, fitbod: ['Sumo Deadlift'] },
+  { id: 'db_sumo_dl', name: 'Dumbbell sumo deadlift', group: 'Hamstrings', eq: ['dumbbell'], kind: 'mid', unit: 'lb', start: 35, stress: { knee: 1 }, fitbod: ['Dumbbell Sumo Deadlift'] },
+  { id: 'fb_deadlift', name: 'Deadlift', group: 'Hamstrings', eq: ['barbell'], kind: 'big', unit: 'lb', start: 135, stress: { lowback: 2 }, fitbod: ['Deadlift', 'Barbell Deadlift'] },
+  { id: 'db_rdl_row', name: 'Dumbbell RDL to row', group: 'Hamstrings', eq: ['dumbbell'], kind: 'mid', unit: 'lb', start: 20, stress: { lowback: 1 }, fitbod: ['Dumbbell Romanian Deadlift to Bent Over Row'] },
+  // Legs, arms, chest and core you can do at home
+  { id: 'fb_frontsquat', name: 'Barbell front squat', group: 'Quads', eq: ['barbell'], kind: 'big', unit: 'lb', start: 95, stress: { knee: 2, wrist: 1 }, fitbod: ['Front Squat', 'Barbell Front Squat'] },
+  { id: 'db_lateral_lunge', name: 'Dumbbell lateral lunge', group: 'Glutes', eq: ['dumbbell'], kind: 'mid', unit: 'lb', start: 12, side: 'leg', stress: { knee: 2 }, fitbod: ['Dumbbell Lateral Lunge', 'Lateral Lunge'] },
+  { id: 'sl_db_hip_thrust', name: 'Single-leg dumbbell hip thrust', group: 'Glutes', eq: ['dumbbell', 'bench'], kind: 'mid', unit: 'lb', start: 10, side: 'leg', stress: {}, fitbod: ['Single Leg Dumbbell Hip Thrust', 'Single Leg Hip Thrust'] },
+  { id: 'frog_pump', name: 'Frog pump', group: 'Glutes', eq: [], kind: 'iso', unit: 'bw', start: 20, stress: {}, fitbod: ['Frog Pump', 'Frog Pumps'] },
+  { id: 'cross_hammer', name: 'Cross-body hammer curl', group: 'Biceps', eq: ['dumbbell'], kind: 'iso', unit: 'lb', start: 20, stress: {}, fitbod: ['Cross Body Hammer Curl'] },
+  { id: 'zottman_curl', name: 'Zottman curl', group: 'Biceps', eq: ['dumbbell'], kind: 'iso', unit: 'lb', start: 15, stress: { elbow: 1 }, fitbod: ['Zottman Curl'] },
+  { id: 'db_squeeze_press', name: 'Dumbbell squeeze press', group: 'Chest', eq: ['dumbbell', 'bench'], kind: 'mid', unit: 'lb', start: 30, stress: {}, fitbod: ['Dumbbell Squeeze Press', 'Close Grip Dumbbell Press'] },
+  { id: 'db_woodchop', name: 'Dumbbell woodchop', group: 'Core', eq: ['dumbbell'], kind: 'core', unit: 'lb', start: 12, side: 'side', stress: { lowback: 1 }, fitbod: ['Dumbbell Woodchop', 'Dumbbell Wood Chop'] },
+  { id: 'hollow_hold', name: 'Hollow hold', group: 'Core', eq: [], kind: 'core', unit: 'sec', start: 20, stress: { lowback: 1 }, fitbod: ['Hollow Hold', 'Hollow Body Hold'] }
+);
+
 // v3.7: one side at a time. The rep count is per side (12 = 12 each arm, 24 in all), and the app says so.
 (function () {
   const SIDE = {

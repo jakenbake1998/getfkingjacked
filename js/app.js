@@ -234,12 +234,12 @@
     const unitLabel = (ex.unit === 'sec' ? 'sec' : ex.repWord || 'reps') + eachSide(ex);
     return `<div class="sets">
       <div class="set set-head ${live ? '' : 'nocheck'}"><span></span><span>${ex.unit === 'lb' ? (ex.side !== 'arm' && (E.ownedDumbbells(ex) || ex.eq.includes('dumbbell')) ? 'lb each' : 'lb') : ''}</span><span>${unitLabel}</span>${live ? '<span></span>' : ''}</div>
-      ${it.sets.map((s, j) => `<div class="set ${s.done ? 'done' : ''} ${s.warm ? 'warm' : ''} ${live ? '' : 'nocheck'}">
+      ${it.sets.map((s, j) => `<div class="set-wrap">${it.sets.length > 1 ? `<button class="set-del" data-act="delset" data-i="${i}" data-j="${j}">Delete</button>` : ''}<div class="set ${s.done ? 'done' : ''} ${s.warm ? 'warm' : ''} ${live ? '' : 'nocheck'}">
         <div class="set-n">${s.warm ? 'W' : j + 1 - it.sets.slice(0, j).filter((x) => x.warm).length}</div>
         ${ex.unit === 'lb' ? `<div class="field"><button data-act="w" data-i="${i}" data-j="${j}" data-d="-1" aria-label="Less weight">−</button><input inputmode="decimal" data-f="w" data-i="${i}" data-j="${j}" value="${fmtW(s.w)}" aria-label="Weight"><button data-act="w" data-i="${i}" data-j="${j}" data-d="1" aria-label="More weight">+</button></div>` : `<div class="field bw">Bodyweight</div>`}
         <div class="field"><button data-act="r" data-i="${i}" data-j="${j}" data-d="-1" aria-label="Fewer ${unitLabel}">−</button><input inputmode="numeric" data-f="r" data-i="${i}" data-j="${j}" value="${s.r}" aria-label="${unitLabel}"><button data-act="r" data-i="${i}" data-j="${j}" data-d="1" aria-label="More ${unitLabel}">+</button></div>
         ${live ? `<button class="check" data-act="check" data-i="${i}" data-j="${j}" aria-label="${s.done ? 'Undo set' : 'Finish set'}">${CHECK}</button>` : ''}
-      </div>`).join('')}
+      </div></div>`).join('')}
       <div class="set-actions"><button class="ghost" data-act="addset" data-i="${i}">Add set</button>${it.sets.length > 1 ? `<button class="ghost" data-act="rmset" data-i="${i}">Remove set</button>` : ''}</div>
     </div>`;
   }
@@ -846,6 +846,34 @@
   }
 
   // ---------------- body ----------------
+  // v4.0: Body > Results. Strength scores (0-100) from your best recent lifts against the strength standards.
+  function scoreLabel(v) { return v >= 85 ? 'Elite' : v >= 62 ? 'Advanced' : v >= 37 ? 'Intermediate' : v >= 12 ? 'Novice' : 'Beginner'; }
+  function trendBadge(d) { return !d ? '<span class="tb flat">–</span>' : `<span class="tb ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>`; }
+  function spark(vals, big) {
+    const W = big ? 300 : 60, H = big ? 70 : 20, pad = big ? 6 : 2;
+    const nums = vals.filter((x) => x != null);
+    if (nums.length < 2) return `<svg class="spark${big ? ' big' : ''}" viewBox="0 0 ${W} ${H}"></svg>`;
+    const lo = Math.min(...nums) - 2, hi = Math.max(...nums) + 2, n = vals.length;
+    const pts = vals.map((x, i) => (x == null ? null : [(i / (n - 1)) * (W - 2 * pad) + pad, H - pad - ((x - lo) / (hi - lo)) * (H - 2 * pad)])).filter(Boolean);
+    const last = pts[pts.length - 1];
+    return `<svg class="spark${big ? ' big' : ''}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="${big ? 4 : 2}"/></svg>`;
+  }
+  function resultsHTML() {
+    const P = E.S.profile, bw = E.bodyweight();
+    if (!P.sex || !bw) return `<div class="card"><div class="empty" style="padding:4px 0">Add your sex and body weight in About you (below) to see strength scores.</div></div>`;
+    const sc = E.strengthScores();
+    if (!sc || sc.now.overall == null) return `<div class="card"><div class="empty" style="padding:4px 0">Log a few main lifts (bench, rows, squats, deadlifts, presses, curls) to see strength scores.</div></div>`;
+    const o = sc.now.overall, segs = 12, lit = Math.round((o / 100) * segs);
+    ui.scoreOpen = ui.scoreOpen || {};
+    return `<div class="card score-hero" data-act="scoreinfo">
+        <div class="sh-top"><div><div class="lbl">Overall strength</div><div class="sh-num">${o}<small>/100</small></div><div class="sub">${scoreLabel(o)}</div></div>${trendBadge(sc.trend.overall)}</div>
+        <div class="segbar">${Array.from({ length: segs }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--h:${(i / segs) * 40}"></i>`).join('')}</div>
+        <div class="sub" style="font-size:12px;margin-top:6px">vs 4 weeks ago · tap for how it works</div></div>
+      ${Object.keys(sc.groupsOf).map((g) => { const gv = sc.now.groups[g], open = ui.scoreOpen[g] !== false; const ms = sc.groupsOf[g];
+        return `<div class="card score-grp ${open ? 'open' : ''}"><button class="sg-head" data-act="scoregrp" data-k="${g}"><span class="sg-name">${g}</span><span class="sg-val">${gv == null ? '—' : gv}</span>${trendBadge(sc.trend.groups[g])}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+          ${open ? ms.map((m) => { const v = sc.now.muscles[m]; return `<button class="sm-row" data-act="scoremus" data-k="${m}"><span class="sm-name">${m}</span>${spark(sc.weeks.map((w) => (w && w.muscles[m] != null ? w.muscles[m] : null)))}<span class="sm-val">${v == null ? '—' : v}</span>${v == null ? '<span class="tb flat">–</span>' : trendBadge(sc.trend.muscles[m])}<span class="sm-go">›</span></button>`; }).join('') : ''}</div>`; }).join('')}`;
+  }
+
   function renderBody() {
     const S = E.S;
     const P = S.profile;
@@ -892,10 +920,14 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v3.6</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.0</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Setup: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</button></div>
+
+      <div class="seg seg2 body-tabs"><button class="${ui.bodyTab === 'recovery' ? '' : 'on'}" data-act="bodytab" data-k="results">Results</button><button class="${ui.bodyTab === 'recovery' ? 'on' : ''}" data-act="bodytab" data-k="recovery">Recovery</button></div>
+      ${ui.bodyTab === 'recovery' ? `<div class="card">${rec.map((r) => `<div class="rec-row"><span class="rec-g">${r.group}</span><div class="track"><div class="fill ${r.pct >= 90 ? 'met' : r.pct < 50 ? 'low' : ''}" style="width:${r.pct}%"></div></div><span class="rec-p">${r.pct}%</span><small>${r.pct >= 90 ? 'Ready' : 'Trained ' + (r.hoursAgo < 24 ? r.hoursAgo + ' h ago' : Math.round(r.hoursAgo / 24) + ' d ago')}</small></div>`).join('')}
+        <button class="btn-link" data-act="recinfo" style="margin-top:6px">How recovery is estimated</button></div>` : resultsHTML()}
 
       <h2>Injuries &amp; avoiding</h2>
       <div class="card">
@@ -906,9 +938,6 @@
         <div class="inj-sub">Avoiding these exercises</div>
         ${bans.length ? bans.map((id) => { const b = S.bans[id]; return `<div class="ban"><div>${esc(E.exInfo(id).name)}<small>${esc(b.note || '')}${b.until ? ' Back on ' + fmtDate(b.until, { month: 'short', day: 'numeric' }) + '.' : ''}</small></div><button data-act="unban" data-id="${id}">Allow again</button></div>`; }).join('') : '<div class="sub">None. Tap ⋯ on an exercise to drop it.</div>'}
       </div>
-
-      <h2>Muscle recovery <button class="info-btn inline" data-act="recinfo" aria-label="How recovery is estimated">i</button></h2>
-      <div class="card">${rec.map((r) => `<div class="rec-row"><span class="rec-g">${r.group}</span><div class="track"><div class="fill ${r.pct >= 90 ? 'met' : r.pct < 50 ? 'low' : ''}" style="width:${r.pct}%"></div></div><span class="rec-p">${r.pct}%</span><small>${r.pct >= 90 ? 'Ready' : 'Trained ' + (r.hoursAgo < 24 ? r.hoursAgo + ' h ago' : Math.round(r.hoursAgo / 24) + ' d ago')}</small></div>`).join('')}</div>
 
       <h2>Pain log</h2>
       <div class="card">${S.painLog.length ? S.painLog.slice().reverse().slice(0, 12).map((p) => `<div class="pain"><b>${fmtDate(p.at, { month: 'short', day: 'numeric' })}: ${esc((JOINTS.find((j) => j.id === p.joint) || { name: 'Other' }).name)}, ${esc(p.severity)}</b>${p.ex ? ` <span>on ${esc(E.exInfo(p.ex).name.toLowerCase())}</span>` : ''}${p.note ? `<br><span>${esc(p.note)}</span>` : ''}</div>`).join('') : '<div class="empty">No pain logged.</div>'}</div>
@@ -1008,6 +1037,13 @@
         ui.planDraft = null; E.save(); afterPlanChange(); render(); toast('Saved ✓ Your next workout uses the new plan');
         break;
       }
+      case 'bodytab': ui.bodyTab = el.dataset.k; render(); break;
+      case 'scoregrp': ui.scoreOpen = ui.scoreOpen || {}; ui.scoreOpen[el.dataset.k] = ui.scoreOpen[el.dataset.k] === false; render(); break;
+      case 'scoreinfo': sheet(`<h3>Strength scores</h3><ol class="steps-list"><li>Each muscle gets a score from 0 to 100: where your best recent lifts for it sit on strength standards for your sex and body weight. 0 is just starting, 100 is elite.</li><li>A lift counts fully for the muscle it mainly works and partly for its helpers (bench press also counts a little for shoulders and triceps).</li><li>Push, Pull and Legs average their muscles. Overall averages all of them.</li><li>The arrows compare with 4 weeks ago. The little lines show the last 8 weeks.</li><li>Calves and core aren’t scored: there’s no good strength standard for them.</li></ol>`); break;
+      case 'scoremus': { const m = el.dataset.k, sc = E.strengthScores(); const v = sc && sc.now.muscles[m]; const L = sc ? sc.liftsOf[m] : {};
+        const rows = Object.keys(L).sort((a, b) => L[b] - L[a]).map((k) => { const x = sc.now.lifts[k]; const st = sc.standards[k];
+          return `<div class="sm-lift"><div><b>${esc(st.name)}</b><small>${L[k] === 1 ? 'Main lift' : 'Helps (' + Math.round(L[k] * 100) + '%)'}</small></div>${x ? `<div class="sm-lift-r"><b>${Math.round(x.pos * 100)}</b><small>${esc(x.level || '')}${x.from ? ' · from ' + esc(E.exInfo(x.from).name.toLowerCase()) : ''}</small></div>` : '<div class="sm-lift-r"><small>Not logged yet</small></div>'}</div>`; }).join('');
+        sheet(`<h3>${esc(m)}: ${v == null ? '—' : v}/100</h3><div class="sub" style="margin-bottom:6px">${v == null ? '' : scoreLabel(v) + '. '}Change vs 4 weeks ago: ${sc ? (sc.trend.muscles[m] > 0 ? '+' : '') + (sc.trend.muscles[m] || 0) : 0}</div>${spark(sc ? sc.weeks.map((w) => (w && w.muscles[m] != null ? w.muscles[m] : null)) : [], true)}<div class="lbl" style="margin-top:12px">From these lifts</div>${rows}`); break; }
       case 'bodyview': ui.bodyView = el.dataset.k || null; render(); window.scrollTo(0, 0); break;
       case 'tab': if (ui.tab !== el.dataset.k) { ui.bodyView = null; if (ui.planDraft) { ui.planDraft = null; toast('Plan changes not saved'); } ui.tab = el.dataset.k; ui.detail = null; app.classList.remove('tabin'); void app.offsetWidth; app.classList.add('tabin'); render(); window.scrollTo(0, 0); } break;
       case 'close': closeSheet(); break;
@@ -1071,6 +1107,7 @@
       case 'treset': E.S.timer.endsAt = Date.now() + (E.S.timer.base || E.S.timer.total) * 1000; E.S.timer.total = E.S.timer.base || E.S.timer.total; E.S.timer.beeped = false; E.save(); tick(); break;
       case 'sumdone': ui.tab = 'log'; ui.openLog = ui.summary; ui.summary = null; render(); window.scrollTo(0, 0); break;
       case 'addset': { const it = curPlan().items[i]; const last = it.sets[it.sets.length - 1]; it.sets.push({ w: last.w, r: last.r, tr: last.tr, done: false }); it.open = true; E.save(); render(); break; }
+      case 'delset': { const it = curPlan().items[i], j = +el.dataset.j; if (it.sets.length > 1) { it.sets.splice(j, 1); setOpen = null; E.save(); render(); toast('Set deleted'); } break; }
       case 'rmset': { const it = curPlan().items[i]; const k = it.sets.map((x) => x.done).lastIndexOf(false); it.sets.splice(k >= 0 ? k : it.sets.length - 1, 1); E.save(); render(); break; }
       case 't-': E.S.timer.endsAt -= 15000; E.S.timer.total = Math.max(15, E.S.timer.total - 15); E.save(); tick(); break;
       case 't+': if (E.S.timer.endsAt < Date.now()) { E.S.timer.endsAt = Date.now(); E.S.timer.beeped = false; } E.S.timer.endsAt += 15000; E.S.timer.total += 15; E.save(); tick(); break;
@@ -1322,6 +1359,40 @@
   };
   document.addEventListener('pointerup', swEnd);
   document.addEventListener('pointercancel', swEnd);
+
+  // ---------------- v4.0: swipe a set left to reveal Delete ----------------
+  const SET_OPEN = 92;
+  let sw3 = null, setOpen = null;
+  const setX = (row, x, anim) => { row.style.transition = anim ? 'transform .24s cubic-bezier(.2,.8,.2,1)' : 'none'; row.style.transform = x ? `translateX(${x}px)` : ''; };
+  const setClose = () => { if (setOpen) { setX(setOpen, 0, true); const w = setOpen.parentElement; setTimeout(() => w && w.classList.remove('swiped'), 240); setOpen = null; } };
+  document.addEventListener('pointerdown', (ev) => {
+    if (!E.S) return;
+    const row = ev.target.closest && ev.target.closest('.set-wrap > .set');
+    if (setOpen && row !== setOpen && !(ev.target.closest && ev.target.closest('.set-del'))) setClose();
+    if (!row || !row.parentElement.querySelector('.set-del')) return;
+    sw3 = { row, id: ev.pointerId, x: ev.clientX, y: ev.clientY, base: row === setOpen ? -SET_OPEN : 0, on: false };
+  });
+  document.addEventListener('pointermove', (ev) => {
+    if (!sw3 || ev.pointerId !== sw3.id || drag) return;
+    const dx = ev.clientX - sw3.x, dy = ev.clientY - sw3.y;
+    if (!sw3.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw3 = null; return; }
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+      sw3.on = true; const a = document.activeElement; if (a && a.tagName === 'INPUT') a.blur(); sw3.row.parentElement.classList.add('swiped');
+    }
+    const x = Math.min(0, Math.max(-SET_OPEN - 30, sw3.base + dx));
+    setX(sw3.row, x, false); sw3.cur = -x;
+  });
+  const sw3End = (ev) => {
+    if (!sw3 || ev.pointerId !== sw3.id) return;
+    const st = sw3; sw3 = null;
+    if (!st.on) { if (st.row === setOpen) { setClose(); eatClick = true; setTimeout(() => (eatClick = false), 350); } return; }
+    eatClick = true; setTimeout(() => (eatClick = false), 350);
+    if (st.cur > SET_OPEN * 0.45) { setX(st.row, -SET_OPEN, true); setOpen = st.row; }
+    else { setX(st.row, 0, true); setTimeout(() => st.row.parentElement && st.row.parentElement.classList.remove('swiped'), 240); if (setOpen === st.row) setOpen = null; }
+  };
+  document.addEventListener('pointerup', sw3End);
+  document.addEventListener('pointercancel', sw3End);
 
   // ---------------- swipe down to close sheets and the exercise screen ----------------
   let swipe = null;

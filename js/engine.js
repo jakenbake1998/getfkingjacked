@@ -844,15 +844,16 @@
   // Dumbbell lifts are converted to a barbell-equivalent (two dumbbells ≈ 80% of the barbell lift).
   const LEVELS = ['Beginner', 'Novice', 'Intermediate', 'Advanced', 'Elite'];
   const STANDARDS = {
-    bench: { name: 'Bench press', m: [0.5, 0.75, 1.0, 1.5, 2.0], f: [0.25, 0.5, 0.75, 1.0, 1.5], lifts: { bb_bench: 1, db_bench: 2 / 0.8, close_grip_bench: 1.1, bb_floor_press: 1.1, db_floor_press: 2 / 0.75 } },
-    press: { name: 'Overhead press', m: [0.35, 0.55, 0.75, 1.0, 1.4], f: [0.2, 0.35, 0.5, 0.75, 1.0], lifts: { bb_ohp: 1, db_shoulder_press: 2 / 0.8, standing_db_press: 2 / 0.8 } },
-    squat: { name: 'Squat', m: [0.75, 1.25, 1.5, 2.25, 2.75], f: [0.5, 0.75, 1.25, 1.5, 2.0], lifts: { back_squat: 1, fb_frontsquat: 1.2, goblet_squat: 1.9, box_goblet_squat: 1.9 } },
-    deadlift: { name: 'Deadlift', m: [1.0, 1.5, 2.0, 2.5, 3.0], f: [0.5, 1.0, 1.25, 1.75, 2.5], lifts: { fb_deadlift: 1, fb_sumodeadlift: 1, bb_rdl: 1.25, stiff_leg_dl: 1.3, db_rdl: 2 / 0.8 * 1.25, kb_deadlift: 1.6 } },
-    row: { name: 'Row', m: [0.5, 0.75, 1.0, 1.25, 1.75], f: [0.25, 0.4, 0.65, 0.9, 1.2], lifts: { bb_row: 1, db_row: 2 / 0.85, cs_db_row: 2 / 0.85 } },
+    bench: { name: 'Bench press', m: [0.5, 0.75, 1.0, 1.5, 2.0], f: [0.25, 0.5, 0.75, 1.0, 1.5], lifts: { bb_bench: 1, db_bench: 2 / 0.8, close_grip_bench: 1.1, bb_floor_press: 1.1, db_floor_press: 2 / 0.75, db_incline: 2 / 0.7, db_squeeze_press: 2 / 0.7, fb_barbellinclinebenchpress: 1.2 } },
+    press: { name: 'Overhead press', m: [0.35, 0.55, 0.75, 1.0, 1.4], f: [0.2, 0.35, 0.5, 0.75, 1.0], lifts: { bb_ohp: 1, db_shoulder_press: 2 / 0.8, standing_db_press: 2 / 0.8, fb_arnolddumbbellpress: 2 / 0.75, standing_arnold: 2 / 0.75, sa_db_press: 2 / 0.8, landmine_press: 1.6 } },
+    squat: { name: 'Squat', m: [0.75, 1.25, 1.5, 2.25, 2.75], f: [0.5, 0.75, 1.25, 1.5, 2.0], lifts: { back_squat: 1, fb_frontsquat: 1.2, goblet_squat: 1.9, box_goblet_squat: 1.9, db_goblet_squat: 1.9, db_squat: 2 / 0.75, split_squat: 2 / 0.6 } },
+    deadlift: { name: 'Deadlift', m: [1.0, 1.5, 2.0, 2.5, 3.0], f: [0.5, 1.0, 1.25, 1.75, 2.5], lifts: { fb_deadlift: 1, fb_sumodeadlift: 1, bb_rdl: 1.25, stiff_leg_dl: 1.3, db_rdl: 2 / 0.8 * 1.25, kb_deadlift: 1.6, db_sldl: 2 / 0.8 * 1.3, hip_thrust: 0.75 } },
+    row: { name: 'Row', m: [0.5, 0.75, 1.0, 1.25, 1.75], f: [0.25, 0.4, 0.65, 0.9, 1.2], lifts: { bb_row: 1, db_row: 2 / 0.85, cs_db_row: 2 / 0.85, db_bo_row: 2 / 0.85, kb_bo_row: 2 / 0.85, kb_row: 2 / 0.85, rev_bb_row: 1, pendlay_row: 1, tbar_row: 1.1, seated_cable_row: 0.9 } },
+    curl: { name: 'Curl', m: [0.2, 0.4, 0.6, 0.85, 1.15], f: [0.1, 0.2, 0.4, 0.6, 0.85], lifts: { bb_curl: 1, db_curl: 2 / 0.9, hammer_curl: 2 / 0.95, cable_curl: 1.05, incline_curl: 2 / 0.8, conc_curl: 2 / 0.85, cross_hammer: 2 / 0.95, zottman_curl: 2 / 0.85 } },
   };
   // Older lifters: standards ease off a little each year past 35
   const ageFactor = (age) => (!age || age <= 35 ? 1 : Math.max(0.6, 1 - (age - 35) * 0.01));
-  function standings() {
+  function standings(asOf) {
     const bw = bodyweight(), P = S.profile;
     if (!bw || !P.sex) return null;
     const out = [];
@@ -860,7 +861,7 @@
       const st = STANDARDS[key];
       let best = 0, from = null;
       for (const id of Object.keys(st.lifts)) {
-        const ses = sessionsFor(id).slice(-6);
+        const ses = (asOf ? sessionsFor(id).filter((x) => new Date(x.date) <= asOf) : sessionsFor(id)).slice(-6);
         if (!ses.length) continue;
         const v = Math.max(...ses.map((x) => bestE1rm(x.sets))) * st.lifts[id];
         if (v > best) { best = v; from = id; }
@@ -875,6 +876,45 @@
       out.push({ key, name: st.name, from, e1rm: Math.round(best), ratio, level: ratio < lv[0] ? 'Beginner' : LEVELS[i], pos: Math.max(0, Math.min(1, pos)), next: hi ? Math.round(hi * bw * ageFactor(P.age)) : null, nextLevel: hi ? LEVELS[i + 1] : null });
     }
     return out;
+  }
+
+  // ---------- v4.0 strength scores (Body > Results) ----------
+  // Each muscle's score (0-100) is where its lifts sit on the strength standards above: 0 = just starting, 100 = elite.
+  // A lift counts fully for the muscle it mainly works and partly for its helpers.
+  const MUSCLE_LIFTS = {
+    Chest: { bench: 1 }, Shoulders: { press: 1, bench: 0.35 }, Triceps: { bench: 0.6, press: 0.6 },
+    Back: { row: 1, deadlift: 0.3 }, Biceps: { curl: 1, row: 0.4 },
+    Quads: { squat: 1 }, Hamstrings: { deadlift: 1 }, Glutes: { deadlift: 0.7, squat: 0.6 },
+  };
+  const SCORE_GROUPS = { Push: ['Chest', 'Shoulders', 'Triceps'], Pull: ['Back', 'Biceps'], Legs: ['Quads', 'Hamstrings', 'Glutes'] };
+  function scoresAt(asOf) {
+    const st = standings(asOf);
+    if (!st) return null;
+    const pos = {}; st.forEach((x) => (pos[x.key] = x));
+    const muscles = {};
+    for (const m of Object.keys(MUSCLE_LIFTS)) {
+      let w = 0, v = 0;
+      for (const [k, f] of Object.entries(MUSCLE_LIFTS[m])) if (pos[k]) { w += f; v += pos[k].pos * f; }
+      if (w) muscles[m] = Math.round((v / w) * 100);
+    }
+    const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
+    const groups = {};
+    for (const g of Object.keys(SCORE_GROUPS)) groups[g] = avg(SCORE_GROUPS[g].map((m) => muscles[m]).filter((x) => x != null));
+    return { muscles, groups, overall: avg(Object.values(muscles)), lifts: pos };
+  }
+  // Now, plus one point per week for the last 8 weeks (for the little trend lines)
+  function strengthScores() {
+    const now = scoresAt();
+    if (!now) return null;
+    const weeks = [];
+    for (let i = 7; i >= 0; i--) weeks.push(scoresAt(new Date(Date.now() - i * 7 * DAY)));
+    const ago = scoresAt(new Date(Date.now() - 28 * DAY));
+    const trend = (a, b) => (a == null || b == null ? 0 : a - b);
+    return {
+      now, weeks, ago,
+      trend: { overall: trend(now.overall, ago && ago.overall), groups: Object.fromEntries(Object.keys(now.groups).map((g) => [g, trend(now.groups[g], ago && ago.groups[g])])), muscles: Object.fromEntries(Object.keys(now.muscles).map((m) => [m, trend(now.muscles[m], ago && ago.muscles[m])])) },
+      groupsOf: SCORE_GROUPS, liftsOf: MUSCLE_LIFTS, standards: STANDARDS,
+    };
   }
 
   // ---------- plain-text workout export (to paste into Claude) ----------
@@ -925,6 +965,6 @@
     save, EX, exInfo, e1rm, roundW, nudgeW, blockInfo, nextDayType, blockedBy, allowed, generate, avoidedFor,
     swapItem, swapOptions, swapTo, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
     strengthSeries, liftSeries, setsByGroup, weekStart, liftsTrained, GROUPS, WEEKLY_TARGET, sessionsFor, bestE1rm,
-    exportJSON, importJSON, importFitbod: importHistory, importHistory, exportCSV, rackList, recovery, logWeight, bodyweight, standings, exportForClaude, LEVELS, localKey, summaryForClaude, banActive, reset() { localStorage.removeItem(KEY); S = null; },
+    exportJSON, importJSON, importFitbod: importHistory, importHistory, exportCSV, rackList, recovery, logWeight, bodyweight, standings, strengthScores, exportForClaude, LEVELS, localKey, summaryForClaude, banActive, reset() { localStorage.removeItem(KEY); S = null; },
   };
 })();
