@@ -660,7 +660,7 @@
         <li><b>Your answers count.</b> "How many more sets could you do": 0 holds the weight, 2 or 3+ moves it up faster. Cutting sets short holds the weight and trims the sets.</li>
         <li><b>Joint protection.</b> Moves that load a sore joint are skipped and swapped for ones that don’t.</li>
       </ol>`,
-    standards: `<h3>How you compare</h3>
+    standards: `<h3>Strength level: main lifts</h3>
       <p>An estimate, not a national database. Each lift’s best recent estimated 1-rep max is divided by your body weight and compared to widely used strength standards for your sex, eased off a little for age past 35.</p>
       <ol class="steps-list">
         <li><b>Beginner:</b> new to lifting. <b>Novice:</b> a few months of steady training.</li>
@@ -831,16 +831,15 @@
       </div>
       ${groups.length ? fold('muscle', 'By muscle', groups.slice().sort((x, y) => y.s[y.s.length - 1].v - x.s[x.s.length - 1].v).slice(0, 2).map((x) => x.g + ' ' + Math.round(x.s[x.s.length - 1].v)).join(' · '),
         `<div class="card">${groups.map((x) => { const last = x.s[x.s.length - 1].v; return `<div class="lift"><div class="nm">${x.g}</div>${spark(x.s.slice(-8))}<div class="val">${Math.round(last)}</div></div>`; }).join('')}</div>`) : ''}
+      ${fold('lifts', 'By lift', lifts.length ? lifts.length + ' lifts ' + rangeName : 'None ' + rangeName, `<div class="card">${lifts.length ? lifts.map((l) => { const last = l.s[l.s.length - 1]; const d = deltaIn(l.s); return `<button class="lift" data-act="lift" data-id="${l.id}">${thumb(l.id, 'thumb sm')}<div class="nm">${esc(l.ex.name)}<small>${l.s.length} session${l.s.length > 1 ? 's' : ''}${d ? `, <span class="${d > 0 ? 'delta-up' : 'delta-down'}">${d > 0 ? '+' : ''}${Math.round(d)}</span> ${rangeName}` : ''}</small></div>${spark(l.s)}<div class="val">${Math.round(last.v)}<small style="color:var(--muted)">${l.ex.unit === 'lb' ? 'est. max' : l.ex.unit === 'sec' ? 'sec' : 'reps'}</small></div></button>`; }).join('') : '<div class="empty">No lifts in this range.</div>'}</div>`)}
       ${fold('sets', 'Sets this week', (() => { const n = E.GROUPS.reduce((a, g) => a + week[g], 0), t = E.GROUPS.reduce((a, g) => a + E.WEEKLY_TARGET[g], 0); return n + ' of ' + t; })(),
         `<div class="card bars">${E.GROUPS.map((g) => { const n = week[g], t = E.WEEKLY_TARGET[g]; return `<div class="b"><span>${g}</span><div class="track"><div class="fill ${n >= t ? 'met' : ''}" style="width:${Math.min(100, (n / t) * 100)}%"></div></div><span class="n">${n} / ${t}</span></div>`; }).join('')}</div>`)}
-      ${fold('compare', 'How you compare', std === null ? 'Add your info' : std.length ? std[0].name + ': ' + std[0].level : 'No standard lifts yet',
-        `<div class="card"><div class="std-info"><button class="btn-link" data-act="stdinfo">How this is worked out</button></div>${std === null ? `<div class="empty">Add your body weight, sex and age in the Body tab to see where your lifts rank, from beginner to elite.</div>` : std.length ? std.map((x) => `<div class="std"><div class="std-top"><b>${esc(x.name)}</b><span class="std-lv">${x.level}</span></div>
+      ${(() => { const sc = std ? E.strengthScores() : null; const o = sc && sc.now.overall; return fold('level', 'Strength level', std === null ? 'Add your info' : o != null ? o + '/100 · ' + scoreLabel(o) : 'No standard lifts yet',
+        resultsHTML() + `<div class="lbl" style="margin:14px 4px 8px">Main lifts</div>` + `<div class="card"><div class="std-info"><button class="btn-link" data-act="stdinfo">How this is worked out</button></div>${std === null ? `<div class="empty">Add your body weight, sex and age in the Body tab to see where your lifts rank, from beginner to elite.</div>` : std.length ? std.map((x) => `<div class="std"><div class="std-top"><b>${esc(x.name)}</b><span class="std-lv">${x.level}</span></div>
           <div class="std-bar"><i style="left:${(x.pos * 100).toFixed(1)}%"></i></div><div class="std-scale">${E.LEVELS.map((l) => `<span>${l}</span>`).join('')}</div>
-          <div class="sub">Est. max ${x.e1rm} lb${x.from && E.exInfo(x.from).eq.includes('dumbbell') ? ' (barbell equivalent)' : ''}, ${x.ratio.toFixed(2)}× body weight.${x.next ? ` ${x.nextLevel} at about ${x.next} lb.` : ''}</div></div>`).join('') : '<div class="empty">None of your logged lifts match the standard lifts (bench, overhead press, squat, deadlift, row) yet.</div>'}</div>`)}
+          <div class="sub">Est. max ${x.e1rm} lb${x.from && E.exInfo(x.from).eq.includes('dumbbell') ? ' (barbell equivalent)' : ''}, ${x.ratio.toFixed(2)}× body weight.${x.next ? ` ${x.nextLevel} at about ${x.next} lb.` : ''}</div></div>`).join('') : '<div class="empty">None of your logged lifts match the standard lifts (bench, overhead press, squat, deadlift, row) yet.</div>'}</div>`); })()}
       ${W.length ? fold('bw', 'Body weight', fmtW(W[W.length - 1].lb) + ' lb', `<div class="card"><div class="big-num">${fmtW(W[W.length - 1].lb)}<small>lb</small></div>
         ${wIn.length > 1 ? `<div class="sub">${(() => { const dw = wIn[wIn.length - 1].lb - wIn[0].lb; return dw ? `<span class="${dw < 0 ? 'delta-up' : 'delta-down'}">${dw > 0 ? '+' : ''}${fmtW(dw)} lb</span> ${rangeName}` : 'No change ' + rangeName; })()}</div>${lineChart(wIn.map((x) => ({ date: new Date(x.date), v: x.lb })), { h: 140, unit: 'lb' })}` : '<div class="sub">Log it a few times to see a chart.</div>'}</div>`) : ''}
-      <h2>Lifts <span class="h2-sub">change ${rangeName}</span></h2>
-      <div class="card">${lifts.length ? lifts.map((l) => { const last = l.s[l.s.length - 1]; const d = deltaIn(l.s); return `<button class="lift" data-act="lift" data-id="${l.id}">${thumb(l.id, 'thumb sm')}<div class="nm">${esc(l.ex.name)}<small>${l.s.length} session${l.s.length > 1 ? 's' : ''}${d ? `, <span class="${d > 0 ? 'delta-up' : 'delta-down'}">${d > 0 ? '+' : ''}${Math.round(d)}</span> ${rangeName}` : ''}</small></div>${spark(l.s)}<div class="val">${Math.round(last.v)}<small style="color:var(--muted)">${l.ex.unit === 'lb' ? 'est. max' : l.ex.unit === 'sec' ? 'sec' : 'reps'}</small></div></button>`; }).join('') : '<div class="empty">No lifts in this range.</div>'}</div>
       <button class="btn-quiet" data-act="openlib">See all exercises</button>
       <button class="pull-tab" data-act="methodinfo"><span class="pt-grab"></span><span class="pt-row"><span>How weights and reps are picked</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"/></svg></span></button>`;
   }
@@ -849,7 +848,7 @@
   // v4.0: Body > Results. Strength scores (0-100) from your best recent lifts against the strength standards.
   function scoreLabel(v) { return v >= 85 ? 'Elite' : v >= 62 ? 'Advanced' : v >= 37 ? 'Intermediate' : v >= 12 ? 'Novice' : 'Beginner'; }
   function trendBadge(d) { return !d ? '<span class="tb flat">–</span>' : `<span class="tb ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</span>`; }
-  function spark(vals, big) {
+  function scoreSpark(vals, big) {
     const W = big ? 300 : 60, H = big ? 70 : 20, pad = big ? 6 : 2;
     const nums = vals.filter((x) => x != null);
     if (nums.length < 2) return `<svg class="spark${big ? ' big' : ''}" viewBox="0 0 ${W} ${H}"></svg>`;
@@ -860,18 +859,18 @@
   }
   function resultsHTML() {
     const P = E.S.profile, bw = E.bodyweight();
-    if (!P.sex || !bw) return `<div class="card"><div class="empty" style="padding:4px 0">Add your sex and body weight in About you (below) to see your strength level.</div></div>`;
+    if (!P.sex || !bw) return `<div class="card"><div class="empty" style="padding:4px 0">Add your sex and body weight in the Body tab to see your strength level.</div></div>`;
     const sc = E.strengthScores();
     if (!sc || sc.now.overall == null) return `<div class="card"><div class="empty" style="padding:4px 0">Log a few main lifts (bench, rows, squats, deadlifts, presses, curls) to see your strength level.</div></div>`;
     const o = sc.now.overall, segs = 12, lit = Math.round((o / 100) * segs);
     ui.scoreOpen = ui.scoreOpen || {};
     return `<div class="card score-hero" data-act="scoreinfo">
-        <div class="sh-top"><div><div class="lbl">Strength level</div><div class="sh-num">${o}<small>/100</small></div><div class="sub">${scoreLabel(o)}</div></div>${trendBadge(sc.trend.overall)}</div>
+        <div class="sh-top"><div><div class="lbl">Overall</div><div class="sh-num">${o}<small>/100</small></div><div class="sub">${scoreLabel(o)}</div></div>${trendBadge(sc.trend.overall)}</div>
         <div class="segbar">${Array.from({ length: segs }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--h:${(i / segs) * 40}"></i>`).join('')}</div>
-        <div class="sub" style="font-size:12px;margin-top:6px">Compared with lifters your size. Not the same as the strength index on Progress. Tap for more.</div></div>
+        <div class="sub" style="font-size:12px;margin-top:6px">Compared with other lifters your size. The strength index above compares you with your past self. Tap for more.</div></div>
       ${Object.keys(sc.groupsOf).map((g) => { const gv = sc.now.groups[g], open = ui.scoreOpen[g] !== false; const ms = sc.groupsOf[g];
         return `<div class="card score-grp ${open ? 'open' : ''}"><button class="sg-head" data-act="scoregrp" data-k="${g}"><span class="sg-name">${g}</span><span class="sg-val">${gv == null ? '—' : gv}</span>${trendBadge(sc.trend.groups[g])}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
-          ${open ? ms.map((m) => { const v = sc.now.muscles[m]; return `<button class="sm-row" data-act="scoremus" data-k="${m}"><span class="sm-name">${m}</span>${spark(sc.weeks.map((w) => (w && w.muscles[m] != null ? w.muscles[m] : null)))}<span class="sm-val">${v == null ? '—' : v}</span>${v == null ? '<span class="tb flat">–</span>' : trendBadge(sc.trend.muscles[m])}<span class="sm-go">›</span></button>`; }).join('') : ''}</div>`; }).join('')}`;
+          ${open ? ms.map((m) => { const v = sc.now.muscles[m]; return `<button class="sm-row" data-act="scoremus" data-k="${m}"><span class="sm-name">${m}</span>${scoreSpark(sc.weeks.map((w) => (w && w.muscles[m] != null ? w.muscles[m] : null)))}<span class="sm-val">${v == null ? '—' : v}</span>${v == null ? '<span class="tb flat">–</span>' : trendBadge(sc.trend.muscles[m])}<span class="sm-go">›</span></button>`; }).join('') : ''}</div>`; }).join('')}`;
   }
 
   function renderBody() {
@@ -920,14 +919,13 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.0.1</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.0.2</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Setup: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</button></div>
 
-      <div class="seg seg2 body-tabs"><button class="${ui.bodyTab === 'recovery' ? '' : 'on'}" data-act="bodytab" data-k="results">Results</button><button class="${ui.bodyTab === 'recovery' ? 'on' : ''}" data-act="bodytab" data-k="recovery">Recovery</button></div>
-      ${ui.bodyTab === 'recovery' ? `<div class="card">${rec.map((r) => `<div class="rec-row"><span class="rec-g">${r.group}</span><div class="track"><div class="fill ${r.pct >= 90 ? 'met' : r.pct < 50 ? 'low' : ''}" style="width:${r.pct}%"></div></div><span class="rec-p">${r.pct}%</span><small>${r.pct >= 90 ? 'Ready' : 'Trained ' + (r.hoursAgo < 24 ? r.hoursAgo + ' h ago' : Math.round(r.hoursAgo / 24) + ' d ago')}</small></div>`).join('')}
-        <button class="btn-link" data-act="recinfo" style="margin-top:6px">How recovery is estimated</button></div>` : resultsHTML()}
+      <h2>Muscle recovery <button class="info-btn inline" data-act="recinfo" aria-label="How recovery is estimated">i</button></h2>
+      <div class="card">${rec.map((r) => `<div class="rec-row"><span class="rec-g">${r.group}</span><div class="track"><div class="fill ${r.pct >= 90 ? 'met' : r.pct < 50 ? 'low' : ''}" style="width:${r.pct}%"></div></div><span class="rec-p">${r.pct}%</span><small>${r.pct >= 90 ? 'Ready' : 'Trained ' + (r.hoursAgo < 24 ? r.hoursAgo + ' h ago' : Math.round(r.hoursAgo / 24) + ' d ago')}</small></div>`).join('')}</div>
 
       <h2>Injuries &amp; avoiding</h2>
       <div class="card">
@@ -950,7 +948,7 @@
 
       <h2>About you</h2>
       <div class="card">
-        <div class="about-note ${P.sex && P.age && bw ? 'ok' : ''}">${P.sex && P.age && bw ? `✓ Your lifts are rated against strength standards for ${P.sex === 'f' ? 'women' : 'men'} around ${P.age} at ${fmtW(bw)} lb. See How you compare on Progress.` : `Add ${[!P.sex && 'sex', !P.age && 'age', !bw && 'body weight'].filter(Boolean).join(', ')} to rate your lifts against strength standards (Progress → How you compare).`}</div>
+        <div class="about-note ${P.sex && P.age && bw ? 'ok' : ''}">${P.sex && P.age && bw ? `✓ Your lifts are rated against strength standards for ${P.sex === 'f' ? 'women' : 'men'} around ${P.age} at ${fmtW(bw)} lb. See Strength level on Progress.` : `Add ${[!P.sex && 'sex', !P.age && 'age', !bw && 'body weight'].filter(Boolean).join(', ')} to rate your lifts against strength standards (Progress → Strength level).`}</div>
         <div class="chips"><button class="chip ${P.sex === 'm' ? 'on' : ''}" data-act="sex" data-k="m">Male</button><button class="chip ${P.sex === 'f' ? 'on' : ''}" data-act="sex" data-k="f">Female</button></div>
         <div class="about-row"><label>Age<input id="age-in" class="text-in" inputmode="numeric" value="${P.age || ''}" placeholder="—"></label>
           <label>Height<span class="ht"><input id="ht-ft" class="text-in" inputmode="numeric" value="${P.heightIn ? Math.floor(P.heightIn / 12) : ''}" placeholder="ft"><input id="ht-in" class="text-in" inputmode="numeric" value="${P.heightIn ? P.heightIn % 12 : ''}" placeholder="in"></span></label></div>
@@ -1039,11 +1037,11 @@
       }
       case 'bodytab': ui.bodyTab = el.dataset.k; render(); break;
       case 'scoregrp': ui.scoreOpen = ui.scoreOpen || {}; ui.scoreOpen[el.dataset.k] = ui.scoreOpen[el.dataset.k] === false; render(); break;
-      case 'scoreinfo': sheet(`<h3>Strength level</h3><ol class="steps-list"><li>This is different from the strength index on Progress. That one tracks you against yourself (every lift starts at 100). This one compares you with other lifters.</li><li>Each muscle gets a level from 0 to 100: where your best recent lifts for it sit on strength standards for your sex and body weight. 0 is just starting, 100 is elite.</li><li>A lift counts fully for the muscle it mainly works and partly for its helpers (bench press also counts a little for shoulders and triceps).</li><li>Push, Pull and Legs average their muscles. Strength level averages all of them.</li><li>The arrows compare with 4 weeks ago. The little lines show the last 8 weeks.</li><li>Calves and core aren’t scored: there’s no good strength standard for them.</li></ol>`); break;
+      case 'scoreinfo': sheet(`<h3>Strength level</h3><ol class="steps-list"><li>The strength index at the top of Progress compares you with yourself (every lift starts at 100). Strength level compares you with other lifters your sex and size.</li><li>Each muscle gets a level from 0 to 100: where your best recent lifts for it sit on strength standards for your sex and body weight. 0 is just starting, 100 is elite.</li><li>A lift counts fully for the muscle it mainly works and partly for its helpers (bench press also counts a little for shoulders and triceps).</li><li>Push, Pull and Legs average their muscles. Strength level averages all of them.</li><li>The arrows compare with 4 weeks ago. The little lines show the last 8 weeks.</li><li>Calves and core aren’t scored: there’s no good strength standard for them.</li></ol>`); break;
       case 'scoremus': { const m = el.dataset.k, sc = E.strengthScores(); const v = sc && sc.now.muscles[m]; const L = sc ? sc.liftsOf[m] : {};
         const rows = Object.keys(L).sort((a, b) => L[b] - L[a]).map((k) => { const x = sc.now.lifts[k]; const st = sc.standards[k];
           return `<div class="sm-lift"><div><b>${esc(st.name)}</b><small>${L[k] === 1 ? 'Main lift' : 'Helps (' + Math.round(L[k] * 100) + '%)'}</small></div>${x ? `<div class="sm-lift-r"><b>${Math.round(x.pos * 100)}</b><small>${esc(x.level || '')}${x.from ? ' · from ' + esc(E.exInfo(x.from).name.toLowerCase()) : ''}</small></div>` : '<div class="sm-lift-r"><small>Not logged yet</small></div>'}</div>`; }).join('');
-        sheet(`<h3>${esc(m)}: ${v == null ? '—' : v}/100</h3><div class="sub" style="margin-bottom:6px">${v == null ? '' : scoreLabel(v) + '. '}Change vs 4 weeks ago: ${sc ? (sc.trend.muscles[m] > 0 ? '+' : '') + (sc.trend.muscles[m] || 0) : 0}</div>${spark(sc ? sc.weeks.map((w) => (w && w.muscles[m] != null ? w.muscles[m] : null)) : [], true)}<div class="lbl" style="margin-top:12px">From these lifts</div>${rows}`); break; }
+        sheet(`<h3>${esc(m)}: ${v == null ? '—' : v}/100</h3><div class="sub" style="margin-bottom:6px">${v == null ? '' : scoreLabel(v) + '. '}Change vs 4 weeks ago: ${sc ? (sc.trend.muscles[m] > 0 ? '+' : '') + (sc.trend.muscles[m] || 0) : 0}</div>${scoreSpark(sc ? sc.weeks.map((w) => (w && w.muscles[m] != null ? w.muscles[m] : null)) : [], true)}<div class="lbl" style="margin-top:12px">From these lifts</div>${rows}`); break; }
       case 'bodyview': ui.bodyView = el.dataset.k || null; render(); window.scrollTo(0, 0); break;
       case 'tab': if (ui.tab !== el.dataset.k) { ui.bodyView = null; if (ui.planDraft) { ui.planDraft = null; toast('Plan changes not saved'); } ui.tab = el.dataset.k; ui.detail = null; app.classList.remove('tabin'); void app.offsetWidth; app.classList.add('tabin'); render(); window.scrollTo(0, 0); } break;
       case 'close': closeSheet(); break;
