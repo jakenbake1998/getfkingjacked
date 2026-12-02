@@ -860,15 +860,15 @@
   }
   function resultsHTML() {
     const P = E.S.profile, bw = E.bodyweight();
-    if (!P.sex || !bw) return `<div class="card"><div class="empty" style="padding:4px 0">Add your sex and body weight in About you (below) to see strength scores.</div></div>`;
+    if (!P.sex || !bw) return `<div class="card"><div class="empty" style="padding:4px 0">Add your sex and body weight in About you (below) to see your strength level.</div></div>`;
     const sc = E.strengthScores();
-    if (!sc || sc.now.overall == null) return `<div class="card"><div class="empty" style="padding:4px 0">Log a few main lifts (bench, rows, squats, deadlifts, presses, curls) to see strength scores.</div></div>`;
+    if (!sc || sc.now.overall == null) return `<div class="card"><div class="empty" style="padding:4px 0">Log a few main lifts (bench, rows, squats, deadlifts, presses, curls) to see your strength level.</div></div>`;
     const o = sc.now.overall, segs = 12, lit = Math.round((o / 100) * segs);
     ui.scoreOpen = ui.scoreOpen || {};
     return `<div class="card score-hero" data-act="scoreinfo">
-        <div class="sh-top"><div><div class="lbl">Overall strength</div><div class="sh-num">${o}<small>/100</small></div><div class="sub">${scoreLabel(o)}</div></div>${trendBadge(sc.trend.overall)}</div>
+        <div class="sh-top"><div><div class="lbl">Strength level</div><div class="sh-num">${o}<small>/100</small></div><div class="sub">${scoreLabel(o)}</div></div>${trendBadge(sc.trend.overall)}</div>
         <div class="segbar">${Array.from({ length: segs }, (_, i) => `<i class="${i < lit ? 'on' : ''}" style="--h:${(i / segs) * 40}"></i>`).join('')}</div>
-        <div class="sub" style="font-size:12px;margin-top:6px">vs 4 weeks ago · tap for how it works</div></div>
+        <div class="sub" style="font-size:12px;margin-top:6px">Compared with lifters your size. Not the same as the strength index on Progress. Tap for more.</div></div>
       ${Object.keys(sc.groupsOf).map((g) => { const gv = sc.now.groups[g], open = ui.scoreOpen[g] !== false; const ms = sc.groupsOf[g];
         return `<div class="card score-grp ${open ? 'open' : ''}"><button class="sg-head" data-act="scoregrp" data-k="${g}"><span class="sg-name">${g}</span><span class="sg-val">${gv == null ? '—' : gv}</span>${trendBadge(sc.trend.groups[g])}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
           ${open ? ms.map((m) => { const v = sc.now.muscles[m]; return `<button class="sm-row" data-act="scoremus" data-k="${m}"><span class="sm-name">${m}</span>${spark(sc.weeks.map((w) => (w && w.muscles[m] != null ? w.muscles[m] : null)))}<span class="sm-val">${v == null ? '—' : v}</span>${v == null ? '<span class="tb flat">–</span>' : trendBadge(sc.trend.muscles[m])}<span class="sm-go">›</span></button>`; }).join('') : ''}</div>`; }).join('')}`;
@@ -920,7 +920,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.0</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.0.1</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Setup: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</button></div>
@@ -1039,7 +1039,7 @@
       }
       case 'bodytab': ui.bodyTab = el.dataset.k; render(); break;
       case 'scoregrp': ui.scoreOpen = ui.scoreOpen || {}; ui.scoreOpen[el.dataset.k] = ui.scoreOpen[el.dataset.k] === false; render(); break;
-      case 'scoreinfo': sheet(`<h3>Strength scores</h3><ol class="steps-list"><li>Each muscle gets a score from 0 to 100: where your best recent lifts for it sit on strength standards for your sex and body weight. 0 is just starting, 100 is elite.</li><li>A lift counts fully for the muscle it mainly works and partly for its helpers (bench press also counts a little for shoulders and triceps).</li><li>Push, Pull and Legs average their muscles. Overall averages all of them.</li><li>The arrows compare with 4 weeks ago. The little lines show the last 8 weeks.</li><li>Calves and core aren’t scored: there’s no good strength standard for them.</li></ol>`); break;
+      case 'scoreinfo': sheet(`<h3>Strength level</h3><ol class="steps-list"><li>This is different from the strength index on Progress. That one tracks you against yourself (every lift starts at 100). This one compares you with other lifters.</li><li>Each muscle gets a level from 0 to 100: where your best recent lifts for it sit on strength standards for your sex and body weight. 0 is just starting, 100 is elite.</li><li>A lift counts fully for the muscle it mainly works and partly for its helpers (bench press also counts a little for shoulders and triceps).</li><li>Push, Pull and Legs average their muscles. Strength level averages all of them.</li><li>The arrows compare with 4 weeks ago. The little lines show the last 8 weeks.</li><li>Calves and core aren’t scored: there’s no good strength standard for them.</li></ol>`); break;
       case 'scoremus': { const m = el.dataset.k, sc = E.strengthScores(); const v = sc && sc.now.muscles[m]; const L = sc ? sc.liftsOf[m] : {};
         const rows = Object.keys(L).sort((a, b) => L[b] - L[a]).map((k) => { const x = sc.now.lifts[k]; const st = sc.standards[k];
           return `<div class="sm-lift"><div><b>${esc(st.name)}</b><small>${L[k] === 1 ? 'Main lift' : 'Helps (' + Math.round(L[k] * 100) + '%)'}</small></div>${x ? `<div class="sm-lift-r"><b>${Math.round(x.pos * 100)}</b><small>${esc(x.level || '')}${x.from ? ' · from ' + esc(E.exInfo(x.from).name.toLowerCase()) : ''}</small></div>` : '<div class="sm-lift-r"><small>Not logged yet</small></div>'}</div>`; }).join('');
