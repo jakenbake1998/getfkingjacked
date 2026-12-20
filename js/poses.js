@@ -376,4 +376,17 @@
   // v4.0 test: real motion capture (js/mocap.js) drives these. Arms holding a weight still follow the a/b poses, timed by the clip's depth.
   const MOC = { goblet_squat: 'squat', db_goblet_squat: 'squat', db_squat: 'squat', bw_squat: 'squat', back_squat: 'squat', db_rdl: 'hinge', bb_rdl: 'hinge', stiff_leg_dl: 'hinge', kb_deadlift: 'hinge', db_sldl: 'hinge', sa_kb_deadlift: 'hinge', star_jump: 'jack' };
   Object.keys(MOC).forEach((id) => { if (D[id]) D[id] = Object.assign({}, D[id], { mocap: MOC[id] }); });
+  // Close relatives borrow a clip's movement but keep their own start and end poses (mocapFit; mocapInv = pose a is the bottom of the rep; mocapEnds = settle exactly into both poses; mocapHands = hold the weight's path clear of the legs)
+  const FIT = { box_goblet_squat: ['squat'], fb_frontsquat: ['squat'], kb_sumo_squat: ['squat', false, ['th', 'sh']], db_sumo_squat: ['squat', false, ['th', 'sh']],
+    fb_goodmorning: ['hinge'], fb_dumbbellgoodmorning: ['hinge'], db_rdl_row: ['hinge'], fb_deadlift: ['hinge', true], pull_through: ['hinge', true], walking_lunge: ['lunge'],
+    // from Anderson Rohr's Fitness and Workout pack
+    bb_curl: ['curl', false, ['t', 'ua', 'fa']], cable_curl: ['curl', false, ['t', 'ua', 'fa']], reverse_curl: ['curl', false, ['t', 'ua', 'fa']], rope_hammer_curl: ['curl', false, ['t', 'ua', 'fa']],
+    db_curl: ['dbcurl', false, ['t', 'ua', 'fa']], hammer_curl: ['dbcurl', false, ['t', 'ua', 'fa']], cross_hammer: ['dbcurl', false, ['t', 'ua', 'fa']], zottman_curl: ['dbcurl', false, ['t', 'ua', 'fa']], incline_curl: ['dbcurl', false, ['ua', 'fa']],
+    db_lateral: ['lateral', false, ['t', 'abd', 'fabd']], cable_lateral: ['lateral', false, ['t', 'abd', 'fabd']], seated_cable_row: ['row', false, ['t', 'ua', 'fa']],
+    cable_fly: ['fly', false, ['t', 'abd']], db_fly: ['fly', false, ['abd']], floor_fly: ['fly', false, ['abd']],
+    bb_bench: ['press', false, ['ua', 'fa']], db_bench: ['press', false, ['ua', 'fa']], close_grip_bench: ['press', false, ['ua', 'fa']], db_incline: ['press', false, ['ua', 'fa']],
+    db_calf_raise: ['calf', false, ['t']], sl_calf_raise: ['calf', false, ['t']], split_squat: ['split'], step_up: ['step'] };
+  Object.keys(FIT).forEach((id) => { if (D[id]) D[id] = Object.assign({}, D[id], { mocap: FIT[id][0], mocapFit: FIT[id][2] || true, mocapInv: !!FIT[id][1], mocapEnds: !/^(lunge|step)$/.test(FIT[id][0]), mocapPin: id === 'split_squat', mocapHands: /^(db_rdl_row|fb_deadlift|pull_through)$/.test(id) }); });
+  if (D.walking_lunge) D.walking_lunge = Object.assign({}, D.walking_lunge, { root: 'ankle1', at: [70, 180], ground: ['ankle0', 'ankle1'] }); // the back foot stays put, the front one steps out
+  if (D.step_up) D.step_up = Object.assign({}, D.step_up, { b: Object.assign({}, D.step_up.b, { th: [0, 0], sh: [0, 0] }) }); // both feet finish on the box
 })();

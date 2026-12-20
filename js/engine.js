@@ -64,6 +64,12 @@
     s.custom = s.custom || {};
     s.weights = s.weights || [];
     if (s.rotIdx === undefined) s.rotIdx = null;
+    // v4.1: rests used to grow when you rested long. One time only, bring those back to the normal rest.
+    if (!s.restCapped) {
+      const scale = ((window.GOALS || {})[s.profile.goal] || { restScale: 1 }).restScale;
+      for (const id in s.rest) { const e = EX[id]; if (e) s.rest[id] = Math.min(s.rest[id], Math.max(20, Math.round((REST[e.kind] * scale) / 5) * 5)); }
+      s.restCapped = true;
+    }
     delete s.settings.order;
     // v2.0: sit-ups were wrongly merged into crunches on import. Jake's only sit-up days were Dec 8 2025 and Jan 8 2026 (no crunches those days).
     if (!s.fixSitups && s.profile && s.profile.name === 'Jake') {
@@ -172,9 +178,25 @@
 
   // ---------- program position ----------
   function blockInfo(date) {
-    const start = dayStart(S.programStart + 'T00:00:00');
-    const weeks = Math.max(0, Math.floor((dayStart(date) - start) / DAY / 7));
+    const weeks = Math.max(0, calWeeks(date) + (S.weekShift || 0));
     return { block: Math.floor(weeks / 4), week: weeks % 4, scheme: schemeFor(weeks % 4) };
+  }
+  // Whole calendar weeks since the program started. Days are rounded so a clock change can't move the week.
+  function calWeeks(date) {
+    const start = dayStart(S.programStart + 'T00:00:00');
+    return Math.max(0, Math.floor(Math.round((dayStart(date) - start) / DAY) / 7));
+  }
+  // Switch to another week of this block (0-3). Only the offset is stored: logged workouts aren't touched,
+  // the block (and its exercises) stays the same, and the weeks after carry on from the picked one.
+  function setWeek(week) {
+    S.weekShift = (S.weekShift || 0) + (week - blockInfo(new Date()).week);
+    save();
+  }
+  function nextWeekStart() {
+    const d = dayStart(S.programStart + 'T00:00:00');
+    const x = new Date(d);
+    x.setDate(x.getDate() + (calWeeks(new Date()) + 1) * 7);
+    return x;
   }
   function schemeFor(week) {
     const base = WEEKS[week];
@@ -324,8 +346,48 @@
     const base = REST[ex.kind] + (ex.kind === 'big' ? scheme.restAdd : 0);
     return Math.max(20, Math.round((base * goal().restScale) / 5) * 5);
   }
+  // v4.1: time per set = ~40 s of lifting and getting set + the full rest, plus ~60 s per exercise to move
+  // and set up. The old guess (30 s + 85% of the rest, 45 s per exercise) came out ~30% short, so 60-minute
+  // plans ran 75-85. One-side-at-a-time moves get 30 s more. Running slow never shrinks the plan: the workout
+  // screen says so and offers to trim (timeCheck below).
+  const WORK = 40, SETUP = 60;
+  function setSeconds(item) { return WORK + (exInfo(item.ex).side ? 30 : 0) + item.rest; }
   function estSeconds(item) {
-    return item.sets.length * (30 + item.rest * 0.85) + 45;
+    return item.sets.length * setSeconds(item) + SETUP;
+  }
+
+  // Where the open workout is heading: minutes so far + what's left at normal rests.
+  function timeCheck() {
+    const c = S.current;
+    if (!c) return null;
+    const gone = (Date.now() - new Date(c.startedAt)) / 1000;
+    let left = 0;
+    for (const it of c.items) {
+      const n = it.sets.filter((x) => !x.done).length;
+      if (n) left += n * setSeconds(it) + (n === it.sets.length ? SETUP : 0);
+    }
+    if (left && S.timer) left += Math.max(0, (S.timer.endsAt - Date.now()) / 1000);
+    const total = Math.round((gone + left) / 60);
+    return { total, over: total - S.settings.minutes, left: Math.round(left / 60), gone: gone / 60 };
+  }
+  // Ways to finish sooner. Only sets not done yet; 2 working sets are always kept.
+  function trimOptions() {
+    const c = S.current, out = { sets: [], save: 0, last: null };
+    if (!c) return out;
+    c.items.forEach((it, i) => {
+      const work = it.sets.filter((x) => !x.warm).length;
+      if (work >= 3 && it.sets.some((x) => !x.done && !x.warm)) { out.sets.push(i); out.save += setSeconds(it); }
+      if (i > 0 && it.sets.length && !it.sets.some((x) => x.done)) out.last = { i, ex: it.ex, save: Math.round(estSeconds(it) / 60) };
+    });
+    out.save = Math.round(out.save / 60);
+    return out;
+  }
+  function trimSets() {
+    trimOptions().sets.forEach((i) => {
+      const a = S.current.items[i].sets;
+      for (let k = a.length - 1; k >= 0; k--) if (!a[k].done && !a[k].warm) { a.splice(k, 1); break; }
+    });
+    save();
   }
 
   function makeItem(ex, scheme, slotIdx, dayType) {
@@ -370,6 +432,7 @@
       }
     }
     const coreTime = coreItem ? estSeconds(coreItem) : 0;
+    total += WORK + 60; // the warm-up set added when the workout starts
     day.slots.forEach((slot, i) => {
       if (slot.core) return;
       const ex = pickFor(dayType, i, block, used);
@@ -389,7 +452,7 @@
         added = false;
         for (const it of items) {
           if (EX[it.ex].kind === 'core' || it.sets.length >= 5) continue;
-          const one = it.sets.length ? (30 + it.rest * 0.85) : 0;
+          const one = it.sets.length ? setSeconds(it) : 0;
           if (total + one > budget) continue;
           it.sets.push(Object.assign({}, it.sets[it.sets.length - 1]));
           total += one;
@@ -398,7 +461,7 @@
         }
       }
     }
-    return { day: dayType, block, week, schemeName: scheme.name, items, estMin: Math.round(items.reduce((a, it) => a + estSeconds(it), 0) / 60) };
+    return { day: dayType, block, week, schemeName: scheme.name, items, estMin: Math.round(total / 60) };
   }
 
   // What the joint rules are keeping out of this day (for the "avoiding" note).
@@ -478,13 +541,14 @@
         return en;
       })
       .filter((e) => e.sets.length);
-    // Learn rest: average real rest per exercise, blended with what was used before.
+    // Learn rest: if you rest less than planned, the timer gets shorter. Resting long never makes it longer,
+    // and a rest you picked yourself is left alone.
     c.items.forEach((it) => {
       const r = (it.rests || []).filter((x) => x >= 10 && x <= 420);
-      if (!r.length) return;
+      if (!r.length || (S.restSet && S.restSet[it.ex])) return;
       const avg = r.reduce((a, b) => a + b, 0) / r.length;
       const prev = S.rest[it.ex] || it.rest;
-      S.rest[it.ex] = Math.max(15, Math.min(300, Math.round((prev * 0.4 + avg * 0.6) / 5) * 5));
+      S.rest[it.ex] = Math.max(15, Math.min(prev, Math.round((prev * 0.4 + avg * 0.6) / 5) * 5));
     });
     const minutes = Math.round((Date.now() - new Date(c.startedAt)) / 60000);
     let rec = null;
@@ -962,7 +1026,7 @@
   window.Engine = {
     get S() { return S; },
     setup, goal, schemeFor, order, itemFor, restFor, ownedDumbbells,
-    save, EX, exInfo, e1rm, roundW, nudgeW, blockInfo, nextDayType, blockedBy, allowed, generate, avoidedFor,
+    save, EX, exInfo, e1rm, roundW, nudgeW, blockInfo, timeCheck, trimOptions, trimSets, setWeek, nextWeekStart, nextDayType, blockedBy, allowed, generate, avoidedFor,
     swapItem, swapOptions, swapTo, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
     strengthSeries, liftSeries, setsByGroup, weekStart, liftsTrained, GROUPS, WEEKLY_TARGET, sessionsFor, bestE1rm,
     exportJSON, importJSON, importFitbod: importHistory, importHistory, exportCSV, rackList, recovery, logWeight, bodyweight, standings, strengthScores, exportForClaude, LEVELS, localKey, summaryForClaude, banActive, reset() { localStorage.removeItem(KEY); S = null; },

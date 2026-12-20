@@ -18,15 +18,15 @@
   const has = (id) => !!getDef(id);
   let T = null, loading = null, failed = false;
   const thumbs = {};
-  try { localStorage.removeItem('gfj.figthumbs.v7'); Object.assign(thumbs, JSON.parse(localStorage.getItem('gfj.figthumbs.v8') || '{}')); } catch (e) {}
+  try { localStorage.removeItem('gfj.figthumbs.v8'); Object.assign(thumbs, JSON.parse(localStorage.getItem('gfj.figthumbs.v9') || '{}')); } catch (e) {}
 
-  // The real 3D Jake (models/jake.glb, rigged), loaded only when that figure style is on. J3 = false if it failed.
+  // The real 3D Jake (models/jake_v3.glb, rigged), loaded only when that figure style is on. J3 = false if it failed.
   let J3 = null, j3loading = null;
   function loadJake3D() {
     if (J3 !== null) return Promise.resolve(J3);
     if (!j3loading) {
       j3loading = Promise.all([import('./vendor/GLTFLoader.js'), import('./vendor/SkeletonUtils.js')])
-        .then(([G, SU]) => new Promise((res, rej) => new G.GLTFLoader().load('models/jake_fingers.glb?v=1', (g) => res(g), undefined, rej)).then((g) => (J3 = prepJ3(g, SU))))
+        .then(([G, SU]) => new Promise((res, rej) => new G.GLTFLoader().load('models/jake_v3.glb?v=1', (g) => res(g), undefined, rej)).then((g) => (J3 = prepJ3(g, SU))))
         .catch(() => (J3 = false));
     }
     return j3loading;
@@ -503,6 +503,36 @@
   }
   function poseAt(def, s) {
     const clip = clipOf(def);
+    if (clip && def.mocapFit) { // a clip borrowed from a similar move: this exercise's own a/b poses, plus how the real body strays from a straight blend
+      const inv = def.mocapInv; // pose a is the bottom of the rep (deadlift, thruster): start the loop there
+      const u = inv ? (s >= 1 ? 0 : s + clip.peak) : s >= 1 ? clip.peak : s;
+      const w = Math.max(0, Math.min(1, cr(clip.depth, u))), o = poseAB(def, inv ? 1 - w : w);
+      const base = def.mocapHands || def.mocapPin ? poseAB(def, inv ? 1 - w : w) : null;
+      const m = def.mocapEnds ? Math.min(1, Math.min(w, 1 - w) / 0.12) : 1, ends = m * m * (3 - 2 * m); // settle exactly into the start and end poses (box, lockout)
+      const ARM = { ua: 1, fa: 1, abd: 1, fabd: 1 }, side = (p, k, j) => arr(p && p[k] != null ? p[k] : p && k === 'fabd' ? p.abd : null, 0)[j];
+      const moves = [0, 1].map((j) => Object.keys(ARM).some((k) => Math.abs(side(def.a, k, j) - side(def.b, k, j)) > 10)); // an arm at rest stays at rest
+      const size = (k, c, j) => { if (!ARM[k]) return 1; if (!moves[j]) return 0; const r = Math.abs(cr(c, clip.peak)[j] - cr(c, 0)[j]); return r > 40 ? Math.min(1, Math.abs(side(def.b, k, j) - side(def.a, k, j)) / r) : 1; };
+      const stray = (arr, j) => { const g = (x) => { const v = cr(arr, x); return j == null ? v : v[j]; }; return ends * (g(u) - lerp(g(0), g(clip.peak), w)); };
+      (def.mocapFit === true ? ['t', 'hd', 'th', 'sh'] : def.mocapFit).forEach((k) => {
+        const c = clip.keys[k]; if (!c) return;
+        o[k] = Array.isArray(c[0]) ? (k === 'fabd' && o.fabd == null && (o.fabd = o.abd), [0, 1].map((j) => (o[k] ? arr(o[k], 0)[j] : 0) + (def.mocapPin && j ? 0 : size(k, c, j) * stray(c, j)))) : (o[k] || 0) + stray(c);
+      });
+      if (def.mocapPin) { // the back foot stays where it rests (on the bench): bend that leg to reach it
+        const at = solve3(def, poseAB(def, 0)).J.ankle1, off = (p) => { const q = solve3(def, p).J.ankle1; return [q.x - at.x, q.y - at.y]; };
+        const leg = (p, a, b) => Object.assign({}, p, { th: [p.th[0], p.th[1] + a], sh: [p.sh[0], p.sh[1] + b] });
+        for (let n = 0; n < 8; n++) {
+          const e = off(o), p = off(leg(o, 1, 0)), q = off(leg(o, 0, 1)), a = p[0] - e[0], b = q[0] - e[0], c = p[1] - e[1], d = q[1] - e[1], det = a * d - b * c;
+          if (Math.abs(det) < 0.02 || Math.hypot(e[0], e[1]) < 0.05) break;
+          Object.assign(o, leg(o, clampN((-e[0] * d + b * e[1]) / det, 15), clampN((-a * e[1] + c * e[0]) / det, 15)));
+        }
+      }
+      if (def.mocapHands) { // hanging arms give way so the weight keeps its own path in front of the legs
+        const gap = (p) => { const J = solve3(def, p).J; return J.mid.x - (J.knee0.x + J.knee1.x) / 2; };
+        for (let n = 0; n < 3; n++) { const dx = gap(o) - gap(base), up = (d) => { const c2 = Object.assign({}, o, { ua: arr(o.ua, 4).map((x) => x + d), fa: arr(o.fa, 2).map((x) => x + d) }); return c2; };
+          const k = gap(up(1)) - gap(o); if (Math.abs(k) < 0.2) break; Object.assign(o, up(clampN(-dx / k, 12))); }
+      }
+      return o;
+    }
     if (clip) { // s is the raw phase of the rep; s >= 1 (still frames, thumbnails) shows the bottom of the rep
       const u = s >= 1 ? clip.peak : s;
       const o = poseAB(def, Math.max(0, Math.min(1, cr(clip.depth, u))));
@@ -665,6 +695,7 @@
           + ' vec3 skin = vec3(0.80, 0.60, 0.49) * (0.82 + 0.45 * smoothstep(0.08, 0.5, l)); c = mix(c, skin, 0.85 * vPalm * smoothstep(0.55, 0.3, l)); diffuseColor.rgb = c; }'); // v3.6: palms / inner forearms up to skin tone
       };
       sm.material = mm;
+      root.traverse((o) => { if (o.isSkinnedMesh && o !== sm) { const hm = mm.clone(); hm.map = o.material.map; hm.onBeforeCompile = mm.onBeforeCompile; o.material = hm; o.frustumCulled = false; } }); // his head is its own part with its own texture
       const bones = {}; sm.skeleton.bones.forEach((b) => { b.matrixWorldAutoUpdate = false; bones[b.name] = b; });
       j3s = { root, sm, bones };
       Object.keys(P).forEach((k) => { if (k !== 'hand' && k !== 'grip') [].concat(P[k]).forEach((o) => { o.visible = false; }); });
@@ -1079,7 +1110,7 @@
     load().then(() => {
       let n = 0;
       for (const id of [...want]) { thumbs[figStyle() + '|' + id] = snap(id, 1, 128); want.delete(id); if (!hero || hero.id !== id) dispose(id); if (++n >= 6) break; }
-      try { localStorage.setItem('gfj.figthumbs.v8', JSON.stringify(thumbs)); } catch (e) {}
+      try { localStorage.setItem('gfj.figthumbs.v9', JSON.stringify(thumbs)); } catch (e) {}
       window.dispatchEvent(new Event('figthumbs'));
       if (want.size) thumbJob = setTimeout(runThumbs, 60);
     }).catch(() => {});

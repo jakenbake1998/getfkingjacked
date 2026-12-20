@@ -166,8 +166,26 @@
   }
   function curPlan() { return E.S.current || ensurePlan(); }
   function blockBar(week) {
-    return `<div class="blockbar">${WEEKS.map((w, i) => `<i class="${i < week ? 'past' : i === week ? 'now' : ''}"></i>`).join('')}</div>
-      <div class="blocklabels">${WEEKS.map((w, i) => `<span class="${i === week ? 'now' : ''}">${w.name}</span>`).join('')}</div>`;
+    return `<div class="blockbar">${WEEKS.map((w, i) => `<i data-w="${i}" class="${i < week ? 'past' : i === week ? 'now' : ''}"></i>`).join('')}</div>
+      <div class="blocklabels">${WEEKS.map((w, i) => `<span data-w="${i}" class="${i === week ? 'now' : ''}">${w.name}</span>`).join('')}</div>`;
+  }
+  // Tap the week bar: pick any week of the block, then Change.
+  const WEEK_FEEL = { Base: 'Smooth reps, 2 left in you.', Build: 'More work, 2 left in you.', Strength: 'Heaviest week, 1 left in you.', Deload: 'Easy week to recover.' };
+  function weekSheet() {
+    const now = E.blockInfo(new Date());
+    const pick = ui.weekPick;
+    const same = pick === now.week;
+    const from = fmtDate(E.nextWeekStart(), { weekday: 'short', month: 'short', day: 'numeric' });
+    const then = pick === 3 ? `A new block starts ${from}.` : `${WEEKS[pick + 1].name} starts ${from}.`;
+    const html = `<h3>Which week are you on?</h3><p>Block ${now.block + 1}. Pick any week and the plan carries on from there.</p>
+      <div class="wk-list" role="radiogroup" aria-label="Week of the block">${WEEKS.map((w, i) => { const s = E.schemeFor(i); return `<button class="wk ${i === pick ? 'on' : ''}" data-act="weekpick" data-k="${i}" role="radio" aria-checked="${i === pick}">
+        <span class="wk-n">${i + 1}</span><span class="wk-m"><b>${w.name}${i === now.week ? '<em>Now</em>' : ''}</b><small>${i === 3 ? s.sets + ' sets' : 'Sets'} of ${s.reps.big} on big lifts<br>${WEEK_FEEL[w.name]}</small></span><span class="wk-dot"></span></button>`; }).join('')}</div>
+      <div class="wk-then">${then}${E.S.current ? ' The workout you have open stays as it is.' : ''}</div>
+      <button class="btn-main" data-act="weekset" ${same ? 'disabled' : ''}>${same ? 'You’re on ' + WEEKS[pick].name : 'Change to ' + WEEKS[pick].name}</button>`;
+    const open = overlay.querySelector('.sheet.wk-sheet');
+    if (open) { open.innerHTML = '<div class="grab"></div>' + html; return; } // no slide-in again on each tap
+    sheet(html);
+    overlay.querySelector('.sheet').classList.add('wk-sheet');
   }
   function avoidNote(day) {
     const av = E.avoidedFor(day);
@@ -195,7 +213,7 @@
         <div class="kicker">${nm ? esc(nm) + ', ' : ''}${fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' })}</div>
         <h1 class="day-title">${esc(day.name)}</h1>
       </div><button class="lib-btn" data-act="openlib" aria-label="All exercises"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Exercises</span></button></div>
-      <div class="block-box"><div class="block-top"><span>Block ${plan.block + 1} · Week ${plan.week + 1} of 4</span><span>~${plan.estMin} min · ${plan.items.length} exercises${day.circuit ? ' · circuit' : ''}</span></div>
+      <div class="block-box" data-act="weeksheet" role="button" tabindex="0" aria-label="Week ${plan.week + 1} of 4, ${plan.schemeName}. Change week"><div class="block-top"><span class="wk-now">Block ${plan.block + 1} · Week ${plan.week + 1} of 4<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></span><span>~${plan.estMin} min · ${plan.items.length} exercises${day.circuit ? ' · circuit' : ''}</span></div>
       ${blockBar(plan.week)}</div>
       ${avoidNote(plan.day)}
       ${stepCard()}
@@ -221,13 +239,31 @@
     const allDone = c.items.every((it) => it.sets.every((s) => s.done));
     app.innerHTML = `
       <div class="top"><div>
-        <div class="kicker">${E.schemeFor(c.week).name} week</div>
+        <button class="kicker wk-now" data-act="weeksheet" aria-label="${E.schemeFor(c.week).name} week. Change week">${E.schemeFor(c.week).name} week<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
         <h1 class="day-title">${esc(day.name)}</h1>
       </div><div class="top-r"><button class="lib-btn" data-act="openlib" aria-label="All exercises"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Exercises</span></button><div class="elapsed" id="elapsed">${mmss((Date.now() - new Date(c.startedAt)) / 1000)}</div></div></div>
+      <div id="pace">${paceBar()}</div>
       ${c.items.map((it, i) => sessionCard(it, i)).join('')}
       <button class="btn-quiet" data-act="addex">Add an exercise</button>
       <button class="${allDone ? 'btn-main' : 'btn-quiet'}" data-act="finish">Finish workout</button>
       <button class="btn-quiet btn-danger" data-act="discard">Discard workout</button>`;
+  }
+  // v4.1: running behind? Say so and offer to trim. Nothing is cut unless you tap it.
+  function paceInfo() {
+    const t = E.timeCheck(), c = E.S.current;
+    if (!t || !t.left || t.over <= 5 || t.gone > 240 || (c.paceOk != null && t.over < c.paceOk + 10)) return null;
+    return t;
+  }
+  function paceBar() {
+    const t = paceInfo();
+    return t ? `<button class="pace" data-act="pacesheet"><span><b>On pace for ${t.total} min</b><small>${t.over} over your ${E.S.settings.minutes}</small></span><em>Options</em></button>` : '';
+  }
+  function paceSheet() {
+    const t = E.timeCheck(), o = E.trimOptions();
+    sheet(`<h3>On pace for ${t.total} min</h3><p>That’s ${t.over} over your ${E.S.settings.minutes}. Starting each set when the rest timer ends keeps it from growing.</p>
+      <div class="wk-list">${o.sets.length ? `<button class="wk" data-act="pacetrim"><span class="wk-m"><b>Do one less set of each</b><small>${o.sets.length} exercise${o.sets.length > 1 ? 's' : ''} left to trim</small></span><span class="pace-save">−${o.save} min</span></button>` : ''}
+      ${o.last ? `<button class="wk" data-act="paceskip" data-i="${o.last.i}" data-id="${o.last.ex}"><span class="wk-m"><b>Skip ${esc(E.exInfo(o.last.ex).name.toLowerCase())}</b><small>Last one you haven’t started</small></span><span class="pace-save">−${o.last.save} min</span></button>` : ''}</div>
+      <button class="btn-main" data-act="paceok">Keep the full workout</button>`);
   }
   function setRows(it, i, live) {
     const ex = E.exInfo(it.ex);
@@ -558,6 +594,12 @@
     const c = E.S.current;
     const el = $('#elapsed');
     if (c && el) el.textContent = mmss((Date.now() - new Date(c.startedAt)) / 1000);
+    const pb = $('#pace');
+    if (c && pb) {
+      const h = paceBar();
+      if (pb.dataset.h !== h) { pb.dataset.h = h; pb.innerHTML = h; }
+      if (h && !c.paceTold) { c.paceTold = true; E.save(); if (ui.detail) toast('On pace for ' + E.timeCheck().total + ' min'); }
+    }
     const t = E.S.timer;
     if (!t) return;
     const left = (t.endsAt - Date.now()) / 1000;
@@ -566,7 +608,7 @@
     const over = left <= 0;
     dock.classList.toggle('over', over);
     $('#ttime').textContent = over ? 'Go' : mmss(left);
-    $('#tlabel').textContent = over ? 'Rest is over. Next set.' : 'Rest. Next: ' + t.label;
+    $('#tlabel').textContent = over ? (left > -5 ? 'Rest is over. Next set.' : 'Rest ended ' + mmss(-left) + ' ago. Next set.') : 'Rest. Next: ' + t.label;
     const frac = Math.max(0, Math.min(1, left / t.total));
     const lit = Math.ceil(frac * PLATES);
     const plates = $('#tstack').children;
@@ -654,7 +696,7 @@
     method: `<h3>How your plan works</h3>
       <p>Standard, well-tested strength training methods, set up as a strength and muscle hybrid (mostly 8 to 12 reps).</p>
       <ol class="steps-list">
-        <li><b>4-week blocks.</b> Base, Build, Strength, then an easy Deload week so your body recovers. Exercises rotate each block. This is called block periodization.</li>
+        <li><b>4-week blocks.</b> Base, Build, Strength, then an easy Deload week so your body recovers. Missed a week? Tap the week bar on the Workout tab to switch. Exercises rotate each block. This is called block periodization.</li>
         <li><b>Reps in reserve.</b> Each week says how hard the last set should feel, like "2 reps left". Training close to, but not at, failure builds muscle with less joint wear.</li>
         <li><b>Double progression.</b> Hit every planned rep at a weight, and next time the weight goes up one step. Miss reps, and it holds or eases off.</li>
         <li><b>Your answers count.</b> "How many more sets could you do": 0 holds the weight, 2 or 3+ moves it up faster. Cutting sets short holds the weight and trims the sets.</li>
@@ -919,7 +961,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.0.2</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.1</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Setup: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</button></div>
@@ -988,6 +1030,9 @@
     if (!E.S.current) ui.plan = null;
   }
 
+  document.addEventListener('keydown', (ev) => {
+    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.block-box')) { ev.preventDefault(); ev.target.click(); }
+  });
   document.addEventListener('click', (ev) => {
     unlockAudio();
     if (eatClick) { ev.preventDefault(); ev.stopPropagation(); eatClick = false; return; }
@@ -1045,6 +1090,13 @@
       case 'bodyview': ui.bodyView = el.dataset.k || null; render(); window.scrollTo(0, 0); break;
       case 'tab': if (ui.tab !== el.dataset.k) { ui.bodyView = null; if (ui.planDraft) { ui.planDraft = null; toast('Plan changes not saved'); } ui.tab = el.dataset.k; ui.detail = null; app.classList.remove('tabin'); void app.offsetWidth; app.classList.add('tabin'); render(); window.scrollTo(0, 0); } break;
       case 'close': closeSheet(); break;
+      case 'pacesheet': paceSheet(); break;
+      case 'pacetrim': E.trimSets(); closeSheet(); render(); toast('One less set on what’s left'); break;
+      case 'paceskip': if (c && c.items[i] && c.items[i].ex === el.dataset.id) { c.items.splice(i, 1); E.save(); } closeSheet(); render(); break;
+      case 'paceok': c.paceOk = E.timeCheck().over; E.save(); closeSheet(); render(); break;
+      case 'weeksheet': { const t = ev.target.closest('[data-w]'); ui.weekPick = t ? +t.dataset.w : E.blockInfo(new Date()).week; weekSheet(); break; }
+      case 'weekpick': ui.weekPick = +el.dataset.k; weekSheet(); break;
+      case 'weekset': { const live = !!E.S.current; E.setWeek(ui.weekPick); afterPlanChange(); closeSheet(); render(); toast(live ? WEEKS[ui.weekPick].name + ' starts with your next workout' : 'Now on ' + WEEKS[ui.weekPick].name); break; }
       case 'pickday': ui.planDay = el.dataset.k; ui.plan = null; render(); break;
       case 'start': E.startWorkout(ensurePlan()); ui.plan = null; ui.planDay = null; keepAwake(); render(); window.scrollTo(0, 0); break;
       case 'detail': openDetail(i); break;
@@ -1062,7 +1114,7 @@
         const c = id && app.querySelector(`.card[data-id="${id}"]`); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
         break; }
       case 'restpick': restSheet(); break;
-      case 'restset': { const plan = curPlan(); const it = plan.items[ui.detail.i]; it.rest = +el.dataset.k; E.S.rest[it.ex] = it.rest; E.save(); closeSheet(); renderDetail(); render(); break; }
+      case 'restset': { const plan = curPlan(); const it = plan.items[ui.detail.i]; it.rest = +el.dataset.k; E.S.rest[it.ex] = it.rest; (E.S.restSet = E.S.restSet || {})[it.ex] = 1; E.save(); closeSheet(); renderDetail(); render(); break; }
       case 'savenote': { const it = curPlan().items[ui.detail.i]; const v = $('#ex-note').value.trim(); if (v) E.S.notes[it.ex] = v; else delete E.S.notes[it.ex]; E.save(); toast('Note saved'); ui.detail.view = 'main'; renderDetail(); break; }
       case 'warmup': { const it = curPlan().items[ui.detail.i]; const w0 = it.sets.find((x) => !x.warm) || it.sets[0]; const ex = E.exInfo(it.ex); it.sets.unshift({ w: ex.unit === 'lb' ? E.roundW(w0.w * 0.5, ex) : 0, r: 10, tr: 10, warm: true, done: false }); E.save(); ui.detail.view = 'main'; renderDetail(); render(); break; }
       case 'w': case 'r': {
