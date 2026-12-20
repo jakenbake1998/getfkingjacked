@@ -688,14 +688,17 @@
       const root = J3.SU.clone(J3.scene); scene.add(root); root.updateMatrixWorld(true);
       let sm = null; root.traverse((o) => { if (o.isSkinnedMesh && !sm) sm = o; });
       sm.frustumCulled = false;
-      const mm = new T.MeshStandardMaterial({ map: sm.material.map, roughness: 0.95, metalness: 0 });
+      // v4.1.1: every scene shares one set of skin materials, so his big textures go to the graphics chip once (they used to reload for every picture)
+      if (!J3.mats) { J3.mats = {}; J3.keep = new Set(); }
+      const mm = J3.mats[sm.name] || (J3.mats[sm.name] = new T.MeshStandardMaterial({ map: sm.material.map, roughness: 0.95, metalness: 0 }));
       mm.onBeforeCompile = (sh) => { // the texture has strong, reddish shading painted into the skin: flatten it (lift darks, soften reds)
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float palm;\nvarying float vPalm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPalm = palm;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPalm;').replace('#include <map_fragment>', '#include <map_fragment>\n  { vec3 c = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.78)); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); float red = smoothstep(0.02, 0.18, c.r - c.b) * smoothstep(0.0, 0.1, c.r - c.g); c = mix(c, vec3(l) * vec3(1.18, 0.98, 0.84), 0.4 * red);'
           + ' vec3 skin = vec3(0.80, 0.60, 0.49) * (0.82 + 0.45 * smoothstep(0.08, 0.5, l)); c = mix(c, skin, 0.85 * vPalm * smoothstep(0.55, 0.3, l)); diffuseColor.rgb = c; }'); // v3.6: palms / inner forearms up to skin tone
       };
       sm.material = mm;
-      root.traverse((o) => { if (o.isSkinnedMesh && o !== sm) { const hm = mm.clone(); hm.map = o.material.map; hm.onBeforeCompile = mm.onBeforeCompile; o.material = hm; o.frustumCulled = false; } }); // his head is its own part with its own texture
+      root.traverse((o) => { if (o.isSkinnedMesh && o !== sm) { let hm = J3.mats[o.name]; if (!hm) { hm = J3.mats[o.name] = mm.clone(); hm.map = o.material.map; hm.onBeforeCompile = mm.onBeforeCompile; } o.material = hm; o.frustumCulled = false; } }); // his head is its own part with its own texture
+      root.traverse((o) => { if (o.isSkinnedMesh) { J3.keep.add(o.geometry); J3.keep.add(o.material); } });
       const bones = {}; sm.skeleton.bones.forEach((b) => { b.matrixWorldAutoUpdate = false; bones[b.name] = b; });
       j3s = { root, sm, bones };
       Object.keys(P).forEach((k) => { if (k !== 'hand' && k !== 'grip') [].concat(P[k]).forEach((o) => { o.visible = false; }); });
@@ -1028,7 +1031,12 @@
     const sc = scenes[k];
     if (!sc) return;
     id = k;
-    sc.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); } });
+    const keep = (J3 && J3.keep) || new Set(); // his body, head and their textures are shared by every scene
+    sc.scene.traverse((o) => {
+      if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
+      if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (keep.has(m)) return; if (m.map) m.map.dispose(); m.dispose(); });
+    });
     delete scenes[id];
   }
   // ---------- hero (one shared renderer, moved into whichever element is showing) ----------
@@ -1087,7 +1095,10 @@
 
   // ---------- thumbnails: rendered on demand in small batches, cached as JPEGs ----------
   const want = new Set();
-  let thumbR = null, thumbCam = null, thumbJob = 0;
+  let thumbR = null, thumbCam = null, thumbJob = 0, unsaved = 0, touchedAt = -1e9;
+  // Pictures wait while you scroll or touch the screen, and while a moving figure is showing.
+  ['scroll', 'touchstart', 'touchmove', 'pointerdown', 'wheel'].forEach((t) => document.addEventListener(t, () => { touchedAt = performance.now(); }, { capture: true, passive: true }));
+  const busy = () => performance.now() - touchedAt < 300 || !!(hero && hero.el && hero.el.isConnected);
   function snap(id, k, size) {
     if (!thumbR) {
       thumbR = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -1108,11 +1119,18 @@
     thumbJob = 0;
     if (!want.size) return;
     load().then(() => {
-      let n = 0;
-      for (const id of [...want]) { thumbs[figStyle() + '|' + id] = snap(id, 1, 128); want.delete(id); if (!hero || hero.id !== id) dispose(id); if (++n >= 6) break; }
-      try { localStorage.setItem('gfj.figthumbs.v9', JSON.stringify(thumbs)); } catch (e) {}
-      window.dispatchEvent(new Event('figthumbs'));
-      if (want.size) thumbJob = setTimeout(runThumbs, 60);
+      if (thumbJob) return;
+      if (busy()) { thumbJob = setTimeout(runThumbs, 200); return; }
+      const id = want.values().next().value;
+      if (id) { // one picture at a time, so a swipe never has to wait for a batch
+        want.delete(id);
+        thumbs[figStyle() + '|' + id] = snap(id, 1, 128); unsaved++;
+        if (!hero || hero.id !== id) dispose(id);
+        window.dispatchEvent(new CustomEvent('figthumbs', { detail: id }));
+      }
+      if (unsaved && (unsaved >= 12 || !want.size)) { unsaved = 0; try { localStorage.setItem('gfj.figthumbs.v9', JSON.stringify(thumbs)); } catch (e) {} }
+      if (want.size) thumbJob = setTimeout(runThumbs, 40);
+      else if (thumbR) { thumbR.dispose(); thumbR.forceContextLoss(); thumbR = null; } // all drawn: give its memory back
     }).catch(() => {});
   }
   function thumbURL(id) {
@@ -1132,7 +1150,7 @@
     snap: (id, k, size) => load().then(() => snap(id, k, size || 300)), // debugging / previews
     live: (id, ph, now) => poseLive(getDef(id), ph, now || 0), // the polished pose at a phase (debugging / previews)
     style: figStyle,
-    setStyle(v) { try { localStorage.setItem('gfj.figstyle', v); } catch (e) {} Object.keys(scenes).forEach((k) => { const sc = scenes[k]; sc.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); delete scenes[k]; }); if (hero) { hero.id = null; hero.el = null; } },
+    setStyle(v) { try { localStorage.setItem('gfj.figstyle', v); } catch (e) {} Object.keys(scenes).forEach((k) => { const sc = scenes[k], keep = (J3 && J3.keep) || new Set(); sc.scene.traverse((o) => { if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose(); }); delete scenes[k]; }); if (hero) { hero.id = null; hero.el = null; } },
     setHonest(on) { try { localStorage.setItem('gfj.honest', on ? '1' : '0'); } catch (e) {} Object.keys(scenes).forEach((id) => { if (!hero || hero.id !== id) dispose(id); }); if (hero && hero.id) { const id = hero.id; dispose(id); hero.id = null; hero.el = null; } },
   };
 })();

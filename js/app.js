@@ -77,10 +77,10 @@
     const inf = info(id);
     const ex = E.exInfo(id);
     const f3 = window.Figure3D && Figure3D.has(id) && Figure3D.thumbURL(id);
-    if (f3) return `<img class="${cls || 'thumb'} thumb-fig figbg" src="${f3}" alt="">`;
+    if (f3) return `<img data-th="${id}" class="${cls || 'thumb'} thumb-fig figbg" src="${f3}" alt="">`;
     return inf.img
-      ? `<img class="${cls || 'thumb'}" src="${imgSrc(id, inf.img > 1 ? 1 : 0)}" alt="" loading="lazy">`
-      : `<span class="${cls || 'thumb'} thumb-none">${esc(ex.group.slice(0, 2))}</span>`;
+      ? `<img data-th="${id}" class="${cls || 'thumb'}" src="${imgSrc(id, inf.img > 1 ? 1 : 0)}" alt="" loading="lazy">`
+      : `<span data-th="${id}" class="${cls || 'thumb'} thumb-none">${esc(ex.group.slice(0, 2))}</span>`;
   }
   const muscleLine = (id) => { const m = info(id).m; return m.length ? m.map(cap).join(', ') : E.exInfo(id).group; };
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -961,7 +961,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.1</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.1.1</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Setup: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</button></div>
@@ -1523,6 +1523,9 @@
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   keepAwake();
   render();
-  window.addEventListener('figthumbs', () => E.S && render());
+  // A figure picture is ready: swap just that picture, not the whole page.
+  window.addEventListener('figthumbs', (ev) => {
+    document.querySelectorAll(`[data-th="${ev.detail}"]`).forEach((el) => { el.outerHTML = thumb(ev.detail, el.classList.contains('sm') ? 'thumb sm' : 'thumb'); });
+  });
   if (window.Figure3D) Figure3D.warm();
 })();
