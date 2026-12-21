@@ -62,6 +62,7 @@
     s.rest = s.rest || {};
     s.steps = s.steps || {};
     s.custom = s.custom || {};
+    s.machines = s.machines || {};
     s.weights = s.weights || [];
     if (s.rotIdx === undefined) s.rotIdx = null;
     // v4.1: rests used to grow when you rested long. One time only, bring those back to the normal rest.
@@ -135,7 +136,22 @@
   function ownedDumbbells(ex) {
     return primaryEq(ex) === "dumbbell" && S.settings.dumbbells && S.settings.dumbbells.length ? S.settings.dumbbells : null;
   }
+  // Cable stacks and machines: the weights this one really has, set by you. Null = not set, so 5 lb steps with no limit.
+  function canMachine(ex) {
+    return ex.unit === 'lb' && (ex.eq.includes('cable') || !ex.eq.length);
+  }
+  function machineList(ex) {
+    const L = canMachine(ex) && S.machines && S.machines[ex.id];
+    return L && L.length ? L : null;
+  }
+  function setMachine(ids, list) {
+    S.machines = S.machines || {};
+    for (const id of ids) { if (list && list.length) S.machines[id] = list.slice(); else delete S.machines[id]; }
+    save();
+  }
   function roundW(w, ex) {
+    const mc = machineList(ex);
+    if (mc) return mc.reduce((b, k) => (Math.abs(k - w) < Math.abs(b - w) ? k : b), mc[0]);
     const t = primaryEq(ex);
     const own = ownedDumbbells(ex);
     if (own) {
@@ -161,6 +177,11 @@
     return t === 'dumbbell' && w < 25 ? 2.5 : 5;
   }
   function nudgeW(w, ex, dir) {
+    const mc = machineList(ex);
+    if (mc) {
+      const next = dir > 0 ? mc.find((k) => k > w + 0.01) : mc.filter((k) => k < w - 0.01).pop();
+      return next != null ? next : dir > 0 ? mc[mc.length - 1] : mc[0];
+    }
     const t = primaryEq(ex);
     const own = ownedDumbbells(ex);
     if (own) {
@@ -283,8 +304,8 @@
     if (en.planned && done < en.planned) { t.sets = Math.max(2, done); t.short = true; }
     if (ex.unit !== 'lb') return t;
     const lastTop = Math.max(...en.sets.map((s) => s.w || 0));
-    if ((t.short || en.left === 0) && t.w > lastTop) { t.w = lastTop; t.maxed = false; }
-    if (en.left == null || t.short || en.left === 0) return t;
+    if ((t.short || en.left === 0) && t.w > lastTop) { t.w = machineList(ex) ? roundW(lastTop, ex) : lastTop; t.maxed = false; }
+    if (en.left == null || t.short || en.left === 0 || t.held) return t;
     if (en.left >= 3 && t.w >= lastTop && !ownedDumbbells(ex)) t.w = nudgeW(Math.max(t.w, nudgeW(lastTop, ex, 1)), ex, 1);
     else if (en.left === 2 && t.w <= lastTop && !ownedDumbbells(ex)) {
       const hit = en.sets.every((s) => !s.tr || s.r >= s.tr);
@@ -314,8 +335,8 @@
     }
     const recent = hist.slice(-2);
     const best = Math.max(...recent.map((h) => bestE1rm(h.sets)));
-    let w = (best / (1 + (reps + scheme.rir) / 30)) * scheme.scale;
-    w = roundW(w, ex);
+    const want = (best / (1 + (reps + scheme.rir) / 30)) * scheme.scale;
+    let w = roundW(want, ex);
     // double progression: hit every planned rep last time at that weight → go up one step
     const lastTop = Math.max(...last.sets.map((s) => s.w));
     const topSets = last.sets.filter((s) => s.w === lastTop);
@@ -325,6 +346,14 @@
     const own = ownedDumbbells(ex);
     const cap = goal().repCap || 20;
     const lastR = Math.max(...topSets.map((s) => s.r));
+    const mc = machineList(ex), top = mc && mc[mc.length - 1];
+    if (mc && scheme.scale >= 1 && (want > top || (lastTop >= top && lastR >= reps))) {
+      // the machine has no more weight: stay at the top and add reps instead
+      const fit = Math.round(((best * scheme.scale) / top - 1) * 30 - scheme.rir);
+      const doneR = lastTop >= top ? (hitAll ? lastR + 1 : Math.min(...topSets.map((s) => s.r))) : 0;
+      r = Math.min(Math.max(cap, reps), Math.max(reps, doneR, lastTop === top ? 0 : fit));
+      return { w: top, r, held: true, maxed: hitAll && lastTop >= top && lastR >= cap };
+    }
     if (scheme.scale >= 1 && hitAll && reps >= (topSets[0].tr || reps) && w <= lastTop) {
       const up = nudgeW(lastTop, ex, 1);
       if (own && (up === lastTop || up > lastTop * 1.5) && lastR < cap) {
@@ -1025,7 +1054,7 @@
 
   window.Engine = {
     get S() { return S; },
-    setup, goal, schemeFor, order, itemFor, restFor, ownedDumbbells,
+    setup, goal, schemeFor, order, itemFor, restFor, ownedDumbbells, canMachine, machineList, setMachine,
     save, EX, exInfo, e1rm, roundW, nudgeW, blockInfo, timeCheck, trimOptions, trimSets, setWeek, nextWeekStart, nextDayType, blockedBy, allowed, generate, avoidedFor,
     swapItem, swapOptions, swapTo, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
     strengthSeries, liftSeries, setsByGroup, weekStart, liftsTrained, GROUPS, WEEKLY_TARGET, sessionsFor, bestE1rm,

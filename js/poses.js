@@ -60,9 +60,11 @@
     b: { t: 0, hd: 0, ua: [2, 2], fa: [0, 0], abd: [4, 4], th: [-14, 20], sh: [-18, -6] } });
   add('farmers_walk', carry('db'));
   add('kb_farmers_walk', carry('kb'));
-  add('back_ext', { root: 'hip', at: [110, 128], bench: { x0: 30, x1: 116, top: 140 }, target: { 'lower back': 1, glutes: 2, hamstrings: 2 }, cam: BACKCAM,
-    a: { t: 150, hd: 10, ua: [150, 150], fa: [-90, -90], th: [-90, -90], sh: [-90, -90] },
-    b: { t: 88, hd: 0, ua: [100, 100], fa: [-150, -150], th: [-90, -90], sh: [-90, -90] } });
+  // v4.1.2: arms crossed on the chest and riding along with the body (the crunch's arms, turned face down), not waving in the air
+  const BX = { ua: [-69, -69], abd: [-14, -14], fa: [76, 76], fabd: [-51, -51] };
+  add('back_ext', { root: 'hip', at: [110, 128], bench: { x0: 30, x1: 116, top: 140 }, target: { 'lower back': 1, glutes: 2, hamstrings: 2 }, cam: BACKCAM, armsRef: 90,
+    a: Object.assign({ t: 150, hd: 10, th: [-90, -90], sh: [-90, -90] }, BX),
+    b: Object.assign({ t: 88, hd: 0, th: [-90, -90], sh: [-90, -90] }, BX) });
 
   // ---------------- biceps ----------------
   copy('hammer_curl', 'db_curl', { target: { biceps: 1, forearms: 1 } });

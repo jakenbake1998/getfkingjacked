@@ -227,7 +227,7 @@
     return `<div class="ex" data-i="${i}" data-key="ex-${it.ex}"><div class="ex-swipe"><button class="sw-rep" data-act="detailv" data-i="${i}" data-v="replace">⇄<span>Replace</span></button><button class="sw-skip" data-act="rmex" data-i="${i}">−<span>Skip</span></button></div><div class="ex-head">
       <button class="ex-open" data-act="detail" data-i="${i}">${thumb(it.ex)}
         <span class="ex-main"><span class="ex-name">${esc(ex.name)}</span>
-        <span class="ex-meta">${setLine(ex, it)}${it.first ? ' <span class="first">New lift: start light</span>' : ''}${it.maxed ? ' <span class="first">Ready for heavier weights</span>' : ''}</span></span></button>
+        <span class="ex-meta">${setLine(ex, it)}${it.first ? ' <span class="first">New lift: start light</span>' : ''}${it.maxed ? ' <span class="first">' + (E.machineList(ex) ? 'Machine maxed out' : 'Ready for heavier weights') + '</span>' : ''}</span></span></button>
       <button class="ex-more" data-act="exmenu" data-i="${i}" aria-label="Options for ${esc(ex.name)}">⋯</button>
     </div>${note ? `<div class="ex-note"><span>📝</span><span>${esc(note)}</span></div>` : ''}</div>`;
   }
@@ -265,6 +265,60 @@
       ${o.last ? `<button class="wk" data-act="paceskip" data-i="${o.last.i}" data-id="${o.last.ex}"><span class="wk-m"><b>Skip ${esc(E.exInfo(o.last.ex).name.toLowerCase())}</b><small>Last one you haven’t started</small></span><span class="pace-save">−${o.last.save} min</span></button>` : ''}</div>
       <button class="btn-main" data-act="paceok">Keep the full workout</button>`);
   }
+  // ---- your machine's weights ----
+  const isPulldown = (e) => /pull-?down/i.test(e.name) && !/straight.?arm/i.test(e.name);
+  const machineText = (L) => fmtW(L[0]) + ' to ' + fmtW(L[L.length - 1]) + ' lb';
+  const parseWeights = (txt) => [...new Set((txt.match(/\d+(\.\d+)?/g) || []).map(Number).filter((x) => x > 0 && x <= 1000))].sort((a, b) => a - b).slice(0, 200);
+  function stackList(lo, step, hi) {
+    const out = [];
+    if (!(lo > 0 && step > 0 && hi >= lo && hi <= 1000)) return out;
+    for (let w = lo; w < hi - 0.01 && out.length < 199; w += step) out.push(+w.toFixed(1));
+    return out.concat(hi);
+  }
+  function machineScopes(ex) {
+    const all = Object.values(E.EX).filter(E.canMachine), out = [{ k: 'one', n: 'This exercise', ids: [ex.id] }];
+    if (isPulldown(ex)) out.push({ k: 'pd', n: 'All pulldowns', ids: [...new Set(all.filter(isPulldown).map((e) => e.id).concat(ex.id))] });
+    if (ex.eq.includes('cable')) out.push({ k: 'all', n: 'All cables', ids: all.filter((e) => e.eq.includes('cable')).map((e) => e.id) });
+    return out;
+  }
+  function machineLine(ex) {
+    if (!E.canMachine(ex)) return '';
+    const L = E.machineList(ex);
+    return `<button class="mach" data-act="machine" data-ex="${ex.id}"><span>${L ? 'Machine: ' + machineText(L) : 'Machine weights don’t match?'}</span><em>${L ? 'Change' : 'Set them'}</em></button>`;
+  }
+  function machineSheet(id) {
+    const ex = E.exInfo(id), L = E.machineList(ex), sc = machineScopes(ex);
+    const list = L || stackList(10, 10, 200);
+    const gaps = {}; list.slice(1).forEach((w, k) => { const g = +(w - list[k]).toFixed(1); gaps[g] = (gaps[g] || 0) + 1; });
+    const step = Object.keys(gaps).sort((a, b) => gaps[b] - gaps[a])[0] || 10;
+    ui.mach = { id, scope: sc.some((x) => x.k === 'pd') ? 'pd' : 'one' };
+    const f = (i, n, v) => `<label>${n}<input id="mc-${i}" inputmode="decimal" value="${v}"></label>`;
+    sheet(`<h3>Your machine’s weights</h3><p>The app will only use these. At the heaviest, it adds reps instead.</p>
+      <div class="mc-f">${f('lo', 'Lightest', fmtW(list[0]))}${f('st', 'Goes up by', step)}${f('hi', 'Heaviest', fmtW(list[list.length - 1]))}</div>
+      <div class="lbl">Weights (lb)</div><textarea id="mc-list" inputmode="text" rows="4">${list.map(fmtW).join(', ')}</textarea>
+      <div class="sub" style="margin-top:6px">Uneven steps? Edit the list to match the stack.</div>
+      ${sc.length > 1 ? `<div class="lbl">Use for</div><div class="seg seg${sc.length}">${sc.map((x) => `<button class="${x.k === ui.mach.scope ? 'on' : ''}" data-act="machscope" data-k="${x.k}">${x.n}</button>`).join('')}</div>` : ''}
+      <button class="btn-main" data-act="machsave">Save weights</button>
+      ${L ? '<button class="btn-quiet" data-act="machclear">Go back to 5 lb steps</button>' : ''}`);
+  }
+  function machineSave(list) {
+    const ids = machineScopes(E.exInfo(ui.mach.id)).find((x) => x.k === ui.mach.scope).ids;
+    E.setMachine(ids, list);
+    // today's unfinished sets move to the nearest weight the machine has
+    if (list) for (const it of curPlan().items) if (ids.includes(it.ex)) for (const s of it.sets) if (!s.done) s.w = E.roundW(s.w, E.exInfo(it.ex));
+    E.save(); closeSheet(); render();
+    toast(list ? 'Saved: ' + machineText(list) : 'Back to 5 lb steps');
+  }
+  // A warm-up can be added until you finish a working set, one per exercise.
+  const canWarm = (it) => !it.sets.some((s) => s.warm || s.done);
+  function addWarm(it) {
+    if (!canWarm(it)) return;
+    const ex = E.exInfo(it.ex), s0 = it.sets[0], lb = ex.unit === 'lb';
+    const r = lb ? 10 : Math.max(1, Math.round(s0.r / 2));
+    it.sets.unshift({ w: lb ? E.roundW(s0.w * 0.5, ex) : 0, r, tr: r, warm: true, done: false });
+    it.open = true;
+    E.save();
+  }
   function setRows(it, i, live) {
     const ex = E.exInfo(it.ex);
     const unitLabel = (ex.unit === 'sec' ? 'sec' : ex.repWord || 'reps') + eachSide(ex);
@@ -276,7 +330,7 @@
         <div class="field"><button data-act="r" data-i="${i}" data-j="${j}" data-d="-1" aria-label="Fewer ${unitLabel}">−</button><input inputmode="numeric" data-f="r" data-i="${i}" data-j="${j}" value="${s.r}" aria-label="${unitLabel}"><button data-act="r" data-i="${i}" data-j="${j}" data-d="1" aria-label="More ${unitLabel}">+</button></div>
         ${live ? `<button class="check" data-act="check" data-i="${i}" data-j="${j}" aria-label="${s.done ? 'Undo set' : 'Finish set'}">${CHECK}</button>` : ''}
       </div></div>`).join('')}
-      <div class="set-actions"><button class="ghost" data-act="addset" data-i="${i}">Add set</button>${it.sets.length > 1 ? `<button class="ghost" data-act="rmset" data-i="${i}">Remove set</button>` : ''}</div>
+      <div class="set-actions">${canWarm(it) ? `<button class="ghost" data-act="addwarm" data-i="${i}">Add warm-up</button>` : ''}<button class="ghost" data-act="addset" data-i="${i}">Add set</button>${it.sets.length > 1 ? `<button class="ghost" data-act="rmset" data-i="${i}">Remove set</button>` : ''}</div>
     </div>`;
   }
   function sessionCard(it, i) {
@@ -396,6 +450,8 @@
           ${lib ? libSummary(it.ex) : coachLine(it)}
           ${E.S.notes[it.ex] ? `<div class="note-show">Your note: ${esc(E.S.notes[it.ex])}</div>` : ''}
           ${lib ? '' : setRows(it, d.i, !!E.S.current)}
+          ${machineLine(ex)}
+          ${!lib && E.S.current && it.left != null ? `<button class="mach" data-act="leftedit" data-i="${d.i}"><span>More sets you could do: ${it.left === 3 ? '3+' : it.left}</span><em>Change</em></button>` : ''}
           ${lib || E.S.current ? '' : '<div class="sub" style="margin-top:8px">Start the workout to check off sets.</div>'}
         </div>`;
     } else if (d.view === 'howto') {
@@ -452,7 +508,7 @@
       body = `${head(esc(ex.name))}<div class="dpad">
         <div class="lbl">Notes</div><textarea id="ex-note" placeholder="Seat height, grip, how it felt">${esc(E.S.notes[it.ex] || '')}</textarea>
         <button class="btn-quiet" data-act="savenote">Save note</button>
-        ${ex.unit === 'lb' ? '<button class="btn-quiet" data-act="warmup">Add a warm-up set</button>' : ''}
+        ${canWarm(it) ? '<button class="btn-quiet" data-act="warmup">Add a warm-up set</button>' : ''}
         <button class="btn-quiet" data-act="dislike" data-i="${d.i}">I don’t like this one</button>
         <button class="btn-quiet hurt-btn" data-act="painsheet" data-i="${d.i}">Something hurts</button>
         <button class="btn-quiet btn-danger" data-act="rmex" data-i="${d.i}">Delete from workout</button></div>`;
@@ -639,12 +695,13 @@
     setTimeout(() => { if (overlay.firstChild === sc) overlay.innerHTML = ''; }, 200);
   }
   // After the last set of an exercise: how many more sets could you have done? Drives next time's weight.
-  function leftSheet(i) {
+  function leftSheet(i, edit) {
     const it = E.S.current.items[i];
-    ui.leftVal = null;
+    ui.leftVal = edit ? it.left : null;
+    ui.leftEdit = !!edit;
     sheet(`<h3>How many more sets could you do?</h3><p>${esc(E.exInfo(it.ex).name)}. Next time’s weight is based on this.</p>
-      <div class="left-grid">${[0, 1, 2, 3].map((v) => `<button class="lft l${v}" data-act="leftpick" data-k="${v}">${v === 3 ? '3+' : v}</button>`).join('')}</div>
-      <button class="btn-main" data-act="leftok" data-i="${i}" disabled>OK</button>`);
+      <div class="left-grid">${[0, 1, 2, 3].map((v) => `<button class="lft l${v}${ui.leftVal === v ? " on" : ""}" data-act="leftpick" data-k="${v}">${v === 3 ? '3+' : v}</button>`).join('')}</div>
+      <button class="btn-main" data-act="leftok" data-i="${i}" ${ui.leftVal == null ? 'disabled' : ''}>${edit ? 'Save' : 'OK'}</button>`);
   }
 
   function exMenu(i) {
@@ -961,7 +1018,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.1.1</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.1.2</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Setup: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</button></div>
@@ -1116,7 +1173,13 @@
       case 'restpick': restSheet(); break;
       case 'restset': { const plan = curPlan(); const it = plan.items[ui.detail.i]; it.rest = +el.dataset.k; E.S.rest[it.ex] = it.rest; (E.S.restSet = E.S.restSet || {})[it.ex] = 1; E.save(); closeSheet(); renderDetail(); render(); break; }
       case 'savenote': { const it = curPlan().items[ui.detail.i]; const v = $('#ex-note').value.trim(); if (v) E.S.notes[it.ex] = v; else delete E.S.notes[it.ex]; E.save(); toast('Note saved'); ui.detail.view = 'main'; renderDetail(); break; }
-      case 'warmup': { const it = curPlan().items[ui.detail.i]; const w0 = it.sets.find((x) => !x.warm) || it.sets[0]; const ex = E.exInfo(it.ex); it.sets.unshift({ w: ex.unit === 'lb' ? E.roundW(w0.w * 0.5, ex) : 0, r: 10, tr: 10, warm: true, done: false }); E.save(); ui.detail.view = 'main'; renderDetail(); render(); break; }
+      case 'warmup': addWarm(curPlan().items[ui.detail.i]); ui.detail.view = 'main'; renderDetail(); render(); break;
+      case 'leftedit': leftSheet(i, true); break;
+      case 'machine': machineSheet(el.dataset.ex); break;
+      case 'machscope': ui.mach.scope = el.dataset.k; overlay.querySelectorAll('[data-act="machscope"]').forEach((b) => b.classList.toggle('on', b === el)); break;
+      case 'machsave': { const L = parseWeights($('#mc-list').value); if (L.length < 2) { toast('Enter at least two weights'); break; } machineSave(L); break; }
+      case 'machclear': machineSave(null); break;
+      case 'addwarm': addWarm(curPlan().items[i]); setOpen = null; render(); break;
       case 'w': case 'r': {
         const it = curPlan().items[i], st = it.sets[j], ex = E.exInfo(it.ex), d = +el.dataset.d;
         const val = act === 'w' ? E.nudgeW(st.w, ex, d) : Math.max(0, st.r + d * (ex.unit === 'sec' ? 5 : 1));
@@ -1149,6 +1212,7 @@
       case 'leftok': {
         if (ui.leftVal == null) break;
         c.items[i].left = ui.leftVal; E.save(); closeSheet();
+        if (ui.leftEdit) { ui.leftEdit = false; renderDetail(); render(); toast('Changed'); break; }
         if (ui.detail) closeDetail(); else render();
         const next = document.querySelector(`.ex[data-i="${i + 1}"]`);
         if (next) setTimeout(() => next.scrollIntoView({ behavior: 'smooth', block: 'start' }), 280);
@@ -1192,7 +1256,7 @@
         const ex = E.EX[el.dataset.ex];
         const t = E.itemFor(ex.id, c);
         const lw = lastWeight(ex.id);
-        if (ex.unit === 'lb' && lw) t.sets.forEach((x) => (x.w = lw));
+        if (ex.unit === 'lb' && lw) t.sets.forEach((x) => (x.w = E.machineList(ex) ? E.roundW(lw, ex) : lw));
         c.items.push(t); E.save(); closeSheet(); render(); break;
       }
       case 'finish': {
@@ -1504,6 +1568,10 @@
     }
   });
   document.addEventListener('input', (ev) => {
+    if (/^mc-(lo|st|hi)$/.test(ev.target.id)) {
+      const n = (k) => parseFloat($('#mc-' + k).value), L = stackList(n('lo'), n('st'), n('hi'));
+      if (L.length) $('#mc-list').value = L.map(fmtW).join(', ');
+    }
     if (ev.target.id === 'su-name' && ui.setup) ui.setup.name = ev.target.value;
     if (ev.target.id === 'lib-q' && ui.detail) {
       ui.detail.q = ev.target.value;
