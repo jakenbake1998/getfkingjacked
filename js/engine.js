@@ -667,6 +667,7 @@
     if (entries.length) {
       rec = { id: 'w' + Date.now(), date: c.startedAt, day: c.day, minutes, entries };
       rec.records = recordsIn(rec);
+      const k = kcalFor(rec); if (k) { rec.kcal = k.kcal; rec.kcalMeta = { mins: k.mins, met: k.met, bw: k.bw }; }
       S.history.push(rec);
       advanceRotation(c.day);
     }
@@ -795,12 +796,24 @@
 
   // ---------- import / export ----------
   function exportJSON() {
-    return JSON.stringify(S, null, 1);
+    // v4.7: saved characters ride along (body, hair, colours; face photos stay on the phone)
+    const o = Object.assign({}, S); try { const c = JSON.parse(localStorage.getItem('gfj.chars') || 'null'); if (Array.isArray(c) && c.some(Boolean)) o.characters = c; } catch (e) {}
+    return JSON.stringify(o, null, 1);
   }
   function importJSON(txt) {
     let s = null;
     try { s = JSON.parse(txt); } catch (e) { s = null; } // a stray file shouldn't show a raw parser error
     if (!s || s.version !== 1 || !Array.isArray(s.history)) throw new Error('That isn’t a Get F*ing Jacked backup file.');
+    if (Array.isArray(s.characters)) {
+      try {
+        const cur = JSON.parse(localStorage.getItem('gfj.chars') || 'null');
+        if (!Array.isArray(cur) || !cur.some(Boolean)) { // never overwrite characters already on this phone
+          const c = s.characters.slice(0, 3).map((x, i) => (x ? Object.assign(x, { slot: i, face: false }) : null));
+          localStorage.setItem('gfj.chars', JSON.stringify(c)); const a = c.find(Boolean); if (a) localStorage.setItem('gfj.char', JSON.stringify(a));
+        }
+      } catch (e) {}
+    }
+    delete s.characters;
     S = migrate(s);
     save();
   }
@@ -1095,6 +1108,24 @@
   }
 
   // ---------- plain-text workout export (to paste into Claude) ----------
+  // v4.7: estimated calories for one workout (gross, like a fitness watch). Standard MET formula:
+  // kcal = MET × 3.5 × kg ÷ 200 × minutes. MET rises with how many sets you packed into the time
+  // (strength with long rests ≈ 3.5–4.5, busy sessions ≈ 5–6, circuits up to 6.5). Women burn a little
+  // less per kg at rest (about 8%), and the rate eases slightly with age. Needs your body weight.
+  function kcalFor(h) {
+    const bw = bodyweight(); if (!bw || !h) return null;
+    const sets = h.entries.reduce((a, e) => a + e.sets.filter((x) => !x.warm).length, 0);
+    const warm = h.entries.reduce((a, e) => a + e.sets.filter((x) => x.warm).length, 0);
+    if (!sets) return null;
+    let mins = h.minutes && h.minutes >= sets ? h.minutes : Math.round(sets * 2.5); // under a minute a set = logged afterwards, so guess from the sets
+    mins = Math.max(5, Math.min(mins, 120, (sets + warm) * 5 + 10)); // the app left open after the last set doesn't count
+    const density = (sets + warm * 0.5) / mins;
+    let met = Math.max(3.5, Math.min(6.5, 3 + 6 * density));
+    if (/circuit/.test(h.day || '')) met = Math.max(met, 5.5);
+    const P = S.profile, sexF = P.sex === 'f' ? 0.92 : 1, ageF = P.age ? Math.max(0.85, Math.min(1.05, 1 - (P.age - 30) * 0.004)) : 1;
+    const kcal = met * 3.5 * (bw * 0.4536) / 200 * mins * sexF * ageF;
+    return { kcal: Math.round(kcal / 5) * 5, met: Math.round(met * 10) / 10, mins, bw };
+  }
   function exportForClaude(days) {
     const since = Date.now() - (days || 30) * DAY;
     const H = S.history.filter((h) => new Date(h.date) >= since);
@@ -1103,8 +1134,7 @@
     if (bw) L.push('Body weight: ' + bw + ' lb' + (S.weights.length > 1 ? ' (was ' + S.weights[0].lb + ' lb on ' + new Date(S.weights[0].date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ')' : ''), '');
     for (const h of H) {
       const mins = h.minutes || Math.round(h.entries.reduce((a, e) => a + e.sets.length, 0) * 2.5);
-      // ~5 kcal/min for weight training at moderate effort, scaled by body weight (150 lb baseline)
-      const kcal = Math.round(mins * 5 * ((bw || 150) / 150));
+      const k = h.kcal ? null : kcalFor(h), kcal = h.kcal || (k ? k.kcal : Math.round(mins * 5 * ((bw || 150) / 150)));
       L.push(new Date(h.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + ((DAYS[h.day] && DAYS[h.day].name) || h.day) + ', ' + mins + ' min, about ' + kcal + ' kcal burned');
       for (const en of h.entries) {
         const ex = exInfo(en.ex);
@@ -1140,7 +1170,7 @@
     get S() { return S; },
     setup, goal, schemeFor, order, itemFor, restFor, ownedDumbbells, canMachine, machineList, setMachine,
     save, EX, exInfo, e1rm, roundW, nudgeW, blockInfo, timeCheck, trimOptions, trimSets, setWeek, nextWeekStart, nextDayType, blockedBy, allowed, generate, avoidedFor,
-    setSticking, lastBenchDay, addonBlocked, swapItem, swapOptions, swapTo, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
+    kcalFor, setSticking, lastBenchDay, addonBlocked, swapItem, swapOptions, swapTo, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
     strengthSeries, liftSeries, setsByGroup, weekStart, liftsTrained, GROUPS, WEEKLY_TARGET, sessionsFor, bestE1rm,
     exportJSON, importJSON, importFitbod: importHistory, importHistory, exportCSV, rackList, recovery, logWeight, bodyweight, standings, strengthScores, exportForClaude, LEVELS, localKey, summaryForClaude, banActive, reset() { localStorage.removeItem(KEY); S = null; },
   };

@@ -3,7 +3,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { loadBody, applyDials, FAT, SKIN, HAIR, EYES, HAIRSTYLE, setHair } from './body.js';
-import { getCfg, setCfg, defaults, bodyUrl, hairUrl, getHead } from './char.js';
+import { getCfg, setCfg, defaults, bodyUrl, hairUrl, getHead, getSlots, freeSlot, MAX } from './char.js';
 import { tracker, fileToCanvas, readPhotos, fitFace, photoTexture, loadFace, saveFace, deleteFace } from './face.js';
 
 const CSS = `
@@ -57,13 +57,23 @@ const CSS = `
 .cb-save{flex:1;height:58px;border-radius:16px;background:var(--pin);color:var(--pin-ink);font:800 24px var(--display)}
 .cb-save:disabled{opacity:.5}
 .cb-cancel{height:58px;padding:0 20px;border-radius:16px;background:var(--panel);font:700 20px var(--display);color:var(--muted)}
+
+.cb-pick{position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.cb-pick-in{width:100%;max-width:520px;background:var(--panel,#1d2026);border-radius:22px 22px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom))}
+.cb-pick-in h3{margin:0 0 4px;font:700 20px/1.2 var(--display,inherit);color:var(--ink,#fff)}.cb-pick-in p{margin:0 0 14px;color:var(--muted,#9aa)}
+.cb-pick-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cb-pick-row button{background:var(--panel2,#262a31);border:1px solid var(--line,#333);border-radius:16px;padding:8px 6px;color:var(--ink,#fff);display:flex;flex-direction:column;align-items:center;gap:6px}
+.cb-pick-row img,.cb-pick-ph{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:#15171b;display:block}
+.cb-pick-ph{display:grid!important;place-items:center}.cb-pick-ph svg{width:46%;fill:none;stroke:#8a929b;stroke-width:1.6;stroke-linecap:round}.cb-pick-row b{font-size:14px}.cb-pick-no{margin-top:14px;width:100%;padding:14px;border-radius:14px;background:none;border:1px solid var(--line,#333);color:var(--ink,#fff);font-weight:600}
 `;
 const hexCss = (h) => '#' + h.toString(16).padStart(6, '0');
 const X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
-export function open({ onSave, onClose } = {}) {
+export function open({ onSave, onClose, slot, fresh } = {}) {
   if (!document.getElementById('cb-css')) { const st = document.createElement('style'); st.id = 'cb-css'; st.textContent = CSS; document.head.append(st); }
-  const saved = getCfg();
+  // which character: an existing slot, a new one (first free slot, or ask which to replace on Save), or the one in use
+  const saved = slot != null ? getSlots()[slot] : fresh ? null : getCfg();
+  let target = slot != null ? slot : fresh ? freeSlot() : (saved && saved.slot != null ? saved.slot : Math.max(0, freeSlot()));
   const S = { cfg: Object.assign({}, saved || defaults('male')), body: null, view: 'body', yaw: 0.5, spin: 0.35, drag: null, h: 1.73,
     face: undefined /* undefined = the saved one (not read yet), null = none, else a record */, faceTex: null, faceUrl: null, sides: [], front: null, busy: false };
   const root = document.createElement('div'); root.className = 'cb'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Make your own character');
@@ -234,17 +244,31 @@ export function open({ onSave, onClose } = {}) {
       if (S.busy) return;
       t.disabled = true;
       try {
+        if (target < 0) { target = await pickSlot(); if (target < 0) { t.disabled = false; return; } }
         S.cfg.face = !!S.face;
-        if (S.face) await saveFace(S.face); else await deleteFace();
-        const c = setCfg(S.cfg);
+        if (S.face) await saveFace(S.face, target); else await deleteFace(target);
+        if (S.body) try { S.view = 'body'; frame(); const yaw0 = pivot.rotation.y; pivot.rotation.y = 0.3; renderer.render(scene, cam); pivot.rotation.y = yaw0; const c2 = document.createElement('canvas'); c2.width = 150; c2.height = 200; const src = renderer.domElement, sw = src.width, sh = src.height, k = Math.min(sw * 0.5 / 150, sh * 0.86 / 200);
+          c2.getContext('2d').drawImage(src, (sw - 150 * k) / 2, sh * 0.06, 150 * k, 200 * k, 0, 0, 150, 200); S.cfg.thumb = c2.toDataURL('image/webp', 0.8); } catch (e) {}
+        const c = setCfg(S.cfg, target);
         close(); onSave && onSave(c);
       } catch (er) { t.disabled = false; status('Could not save on this phone: ' + ((er && er.message) || er), true); }
     }
   });
+  // all slots full: ask which saved character this one replaces
+  function pickSlot() {
+    return new Promise((res) => {
+      const a = getSlots(), d = document.createElement('div'); d.className = 'cb-pick';
+      d.innerHTML = `<div class="cb-pick-in" role="dialog" aria-label="Choose a character to replace"><h3>Replace which character?</h3><p>You can keep ${MAX}. The one you pick is replaced by this one.</p>
+        <div class="cb-pick-row">${a.map((c, i) => `<button data-i="${i}">${c && c.thumb ? `<img src="${c.thumb}" alt="">` : '<span class="cb-pick-ph"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg></span>'}<b>Character ${i + 1}</b></button>`).join('')}</div>
+        <button class="cb-pick-no" data-i="-1">Keep them all</button></div>`;
+      d.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b && e.target !== d) return; d.remove(); res(b ? +b.dataset.i : -1); });
+      root.append(d);
+    });
+  }
   window.__cb = { S, show, close, frame }; // debugging / proof pictures
   // start: the saved face (if any), then the body
   (async () => {
-    if (saved && saved.face) { const rec = await loadFace(); if (rec) { await setFace(rec); } }
+    if (saved && saved.face) { const rec = await loadFace(saved.slot || 0); if (rec) { await setFace(rec); } }
     if (S.face === undefined) S.face = null;
     swatches();
     const sex = S.cfg.sex; S.cfg.sex = sex; await show(sex);

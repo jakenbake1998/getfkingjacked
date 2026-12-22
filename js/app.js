@@ -332,6 +332,22 @@
       ${o.last ? `<button class="wk" data-act="paceskip" data-i="${o.last.i}" data-id="${o.last.ex}"><span class="wk-m"><b>Skip ${esc(E.exInfo(o.last.ex).name.toLowerCase())}</b><small>Last one you haven’t started</small></span><span class="pace-save">−${o.last.save} min</span></button>` : ''}</div>
       <button class="btn-main" data-act="paceok">Keep the full workout</button>`);
   }
+  // ---- v4.7: saved characters (up to 3). Read straight from localStorage so Settings draws without loading the builder.
+  function charSlots() {
+    let a = null; try { a = JSON.parse(localStorage.getItem('gfj.chars') || 'null'); } catch (e) {}
+    if (!Array.isArray(a)) { let c = null; try { c = JSON.parse(localStorage.getItem('gfj.char') || 'null'); } catch (e) {} a = [c ? Object.assign(c, { slot: 0 }) : null, null, null]; }
+    while (a.length < 3) a.push(null); return a.slice(0, 3);
+  }
+  function activeCharSlot(a) { let c = null; try { c = JSON.parse(localStorage.getItem('gfj.char') || 'null'); } catch (e) {} return c ? (c.slot != null ? c.slot : 0) : -1; }
+  const charChanged = (msg) => { delete figPrev.custom; delete figPrev.custom_busy; if (window.Figure3D) { Figure3D.reloadCustom && Figure3D.reloadCustom(); Figure3D.setStyle(localStorage.getItem('gfj.char') ? 'custom' : 'jake3d'); } render(); msg && toast(msg); };
+  function openBuilder(el, opts) {
+    if (el._opening) return; el._opening = true;
+    import('./custom/builder.js?v=2').then((B) => B.open(Object.assign({
+      onSave: (c) => charChanged('Saved as character ' + ((c && c.slot) + 1)),
+      onClose: () => { el._opening = false; },
+    }, opts))).catch(() => { el._opening = false; toast('Could not open the builder. Check your connection.'); });
+  }
+
   // ---- your machine's weights ----
   const isPulldown = (e) => /pull-?down/i.test(e.name) && !/straight.?arm/i.test(e.name);
   const machineText = (L) => fmtW(L[0]) + ' to ' + fmtW(L[L.length - 1]) + ' lb';
@@ -888,6 +904,9 @@
       <div class="card stats3 sum-stats"><div class="stat"><div class="v">${h.minutes || 0}</div><div class="k">Minutes</div></div>
         <div class="stat"><div class="v">${sets}</div><div class="k">Sets</div></div>
         <div class="stat"><div class="v">${E.volume(h).toLocaleString()}</div><div class="k">Pounds lifted</div></div></div>
+      ${(() => { const k = E.kcalFor(h), v = h.kcal || (k && k.kcal);
+        return v ? `<button class="card kcal-card" data-act="kcalinfo"><span class="kcal-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.6 1.4-4 2.6-5.4.3 1.6 1 2.6 2.2 3C11.4 8 11.2 5.4 12 3z"/></svg></span><span><b>≈ ${v.toLocaleString()} kcal</b><small>Estimated burn. Tap to see how it’s worked out.</small></span></button>`
+          : `<button class="card kcal-card off" data-act="kcalgo"><span class="kcal-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.6 1.4-4 2.6-5.4.3 1.6 1 2.6 2.2 3C11.4 8 11.2 5.4 12 3z"/></svg></span><span><b>Calories burned</b><small>Add your body weight in the Body tab to see an estimate.</small></span></button>`; })()}
       <h2>${recs.length ? 'Personal records' : 'Achievements'}</h2>
       <div class="card">${recs.length ? recs.map((r) => `<div class="ach"><span class="ach-ic">★</span><div><b>${esc(E.exInfo(r.ex).name)}</b><small>${esc(r.what)}: ${esc(r.val)}</small></div></div>`).join('') : ''}
         <div class="ach"><span class="ach-ic dim">✓</span><div><b>${h.entries.length} exercises, ${reps.toLocaleString()} reps</b><small>${recs.length ? 'Nice work.' : 'No records this time. Consistency is what builds it.'}</small></div></div></div>
@@ -939,6 +958,7 @@
       <div class="stats3"><div class="stat"><div class="v">${h.entries.length}</div><div class="k">Exercises</div></div>
         <div class="stat"><div class="v">${sets}</div><div class="k">Sets</div></div>
         <div class="stat"><div class="v">${E.volume(h).toLocaleString()}</div><div class="k">Pounds lifted</div></div></div>
+        ${(() => { const v = h.kcal || (E.kcalFor(h) || {}).kcal; return v ? `<div class="sub kcal-sub">≈ ${v.toLocaleString()} kcal burned (estimate)</div>` : ''; })()}
       ${h.records && h.records.length ? `<div class="rec">${h.records.length} new record${h.records.length > 1 ? 's' : ''}</div>` : ''}
       ${open ? `<div class="log-ex">${h.entries.map((en) => { const ex = E.exInfo(en.ex); return `<div><span>${esc(ex.name)}</span><span>${en.sets.map((s) => (ex.unit === 'lb' ? fmtW(s.w) + '×' + s.r : s.r + (ex.unit === 'sec' ? 's' : ''))).join(', ')}</span></div>`; }).join('')}
         ${(h.records || []).map((r) => `<div class="rec">${esc(E.exInfo(r.ex).name)}: ${esc(r.what)} ${esc(r.val)}</div>`).join('')}
@@ -1150,9 +1170,14 @@
       <h2 class="dd-group">App</h2>
       ${(() => { const st = window.Figure3D && Figure3D.style ? Figure3D.style() : 'classic'; return ddHead('figure', 'Exercise figure', { jake3d: 'Jake', jake: 'Jake', classic: 'Classic', male: 'Basic male', female: 'Basic female', custom: 'Your own' }[st] || 'Classic', 'person'); })()}${ddOpen('figure') ? `<div class="dd-b dd-pad">
       ${(() => { const st = window.Figure3D && Figure3D.style ? Figure3D.style() : 'classic'; const opt = (k, n, d) => `<button class="fig-opt ${st === k ? 'on' : ''}" data-act="figstyle" data-k="${k}" aria-pressed="${st === k}"><span class="fig-prev" data-prev="${k}"></span><b>${n}</b><small>${d}</small><span class="tile-check"></span></button>`;
-        let own = null; try { own = JSON.parse(localStorage.getItem('gfj.char') || 'null'); } catch (e) {}
-        const mine = `<button class="fig-opt fig-own ${st === 'custom' ? 'on' : ''}" data-act="figown" aria-pressed="${st === 'custom'}">${own ? '<span class="fig-prev" data-prev="custom"></span>' : '<span class="fig-prev fig-plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/><path d="M19 3v5M16.5 5.5h5"/></svg></span>'}<b>Make your own</b><small>${own ? 'Tap to change your body, hair or face' : 'Your body, hair and face'}</small><span class="tile-check"></span></button>`;
-        return `<div class="fig-opts">${opt('jake3d', 'Jake', 'The real 3D you')}${opt('classic', 'Classic', 'Grey figure, worked muscles lit up')}${opt('male', 'Basic male', 'Drawn guy, blue tank')}${opt('female', 'Basic female', 'Brown hair, brown eyes')}${mine}</div>`; })()}</div>` : ''}</div>
+        const slots = charSlots(), act = activeCharSlot(slots), full = slots.every(Boolean);
+        const PH = '<span class="fig-prev fig-plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/><path d="M19 3v5M16.5 5.5h5"/></svg></span>';
+        const slotCard = (c, i) => c
+          ? `<div class="ch-slot ${st === 'custom' && act === i ? 'on' : ''}"><button class="ch-use" data-act="charuse" data-i="${i}" aria-pressed="${st === 'custom' && act === i}">${st === 'custom' && act === i ? '<span class="fig-prev" data-prev="custom"></span>' : c.thumb ? `<img class="fig-prev" src="${c.thumb}" alt="">` : '<span class="fig-prev ch-ph"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg></span>'}<b>Character ${i + 1}</b><small>${c.sex === 'female' ? 'Female' : 'Male'}${c.face ? ', your face' : ''}</small><span class="tile-check"></span></button>
+             <div class="ch-acts"><button data-act="charedit" data-i="${i}">Edit</button><button data-act="chardel" data-i="${i}" aria-label="Delete character ${i + 1}">Delete</button></div></div>`
+          : `<div class="ch-slot"><button class="ch-use ch-new" data-act="charnew" data-i="${i}">${PH}<b>New character</b><small>Empty slot ${i + 1}</small></button></div>`;
+        const mine = `<div class="ch-head"><b>Make your own</b><small>Save up to 3. Tap one to use it.</small></div><div class="ch-slots">${slots.map(slotCard).join('')}</div>${full ? '<button class="btn-quiet ch-more" data-act="charnew" data-i="-1">Make another (replaces one)</button>' : ''}`;
+        return `<div class="fig-opts">${opt('jake3d', 'Jake', 'The real 3D you')}${opt('classic', 'Classic', 'Grey figure, worked muscles lit up')}${opt('male', 'Basic male', 'Drawn guy, blue tank')}${opt('female', 'Basic female', 'Brown hair, brown eyes')}</div>${mine}`; })()}</div>` : ''}</div>
 
       ${ddHead('data', 'Your data', 'Import, export and backups', 'folder')}${ddOpen('data') ? `<div class="dd-b dd-pad">
       <div class="sub" style="margin:0 2px 4px">Everything is saved on this phone only. Back it up now and then.</div>
@@ -1164,7 +1189,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.6</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.7</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Settings: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button></div>
@@ -1275,13 +1300,13 @@
         if (ui.verTaps.length >= 5) { ui.verTaps = []; const on = localStorage.getItem('gfj.honest') !== '1'; if (window.Figure3D && Figure3D.setHonest) Figure3D.setHonest(on); else localStorage.setItem('gfj.honest', on ? '1' : '0'); toast(on ? 'Anatomically honest mode: on' : 'Anatomically honest mode: off'); }
         break;
       }
-      case 'figown': // v4.6: "Make your own" builder (loaded only when tapped)
-        if (el._opening) break; el._opening = true;
-        import('./custom/builder.js?v=1').then((B) => B.open({
-          onSave: () => { delete figPrev.custom; delete figPrev.custom_busy; if (window.Figure3D) { Figure3D.reloadCustom && Figure3D.reloadCustom(); Figure3D.setStyle('custom'); } render(); toast('Figure: your own'); },
-          onClose: () => { el._opening = false; },
-        })).catch(() => { el._opening = false; toast('Could not open the builder. Check your connection.'); });
-        break;
+      case 'charnew': { const i = +el.dataset.i; openBuilder(el, i >= 0 ? { slot: i, fresh: true } : { fresh: true }); break; }
+      case 'charedit': openBuilder(el, { slot: +el.dataset.i }); break;
+      case 'charuse': import('./custom/char.js').then((C) => { C.getSlots(); C.useSlot(+el.dataset.i); charChanged('Figure: character ' + (+el.dataset.i + 1)); }); break;
+      case 'chardel': { const i = +el.dataset.i;
+        sheet(`<h3>Delete character ${i + 1}?</h3><p>Its body, hair and face photo are removed from this phone. This can’t be undone.</p><button class="btn-main" style="background:#e5484d;color:#fff" data-act="chardelok" data-i="${i}">Delete character ${i + 1}</button><button class="btn-quiet" data-act="close">Keep it</button>`); break; }
+      case 'chardelok': { const i = +el.dataset.i; closeSheet();
+        Promise.all([import('./custom/char.js'), import('./custom/face.js')]).then(([C, F]) => { C.deleteSlot(i); F.deleteFace(i); charChanged('Character ' + (i + 1) + ' deleted'); }); break; }
       case 'figstyle': if (window.Figure3D && Figure3D.setStyle) { Figure3D.setStyle(el.dataset.k); render(); toast('Figure: ' + ({ jake3d: 'Jake', classic: 'Classic', male: 'Basic male', female: 'Basic female' }[el.dataset.k] || 'Classic')); } break;
       case 'plandraft': { const k = el.dataset.k, v = el.dataset.v; ui.planDraft = ui.planDraft || {}; ui.planDraft[k] = isNaN(+v) ? v : +v; render(); break; }
       case 'planundo': ui.planDraft = null; render(); break;
@@ -1378,6 +1403,9 @@
         break;
       }
       case 'treset': E.S.timer.endsAt = Date.now() + (E.S.timer.base || E.S.timer.total) * 1000; E.S.timer.total = E.S.timer.base || E.S.timer.total; E.S.timer.beeped = false; E.save(); tick(); break;
+      case 'kcalinfo': { const h = E.S.history.find((x) => x.id === ui.summary) || E.S.history[E.S.history.length - 1], k = h.kcalMeta || E.kcalFor(h), P = E.S.profile;
+        sheet(`<h3>How calories are estimated</h3><ol class="steps-list"><li>It uses the standard exercise formula: effort level (MET) × your weight × minutes.</li><li>This workout: ${k ? `${k.mins} active minutes at effort ${k.met}, ${fmtW(k.bw)} lb` : 'your logged minutes and weight'}. More sets in less time means a higher effort level.</li><li>${P.sex ? (P.sex === 'f' ? 'Female: about 8% lower, because women burn a little less per pound at rest.' : 'Male: no adjustment.') : 'Add your sex in About you for a closer number.'}${P.age ? ' Age ' + P.age + ' is factored in slightly.' : ''}</li><li>It’s an estimate, usually within about 20%. A heart-rate watch will be closer.</li></ol><button class="btn-main" data-act="close">Got it</button>`); break; }
+      case 'kcalgo': ui.summary = null; ui.tab = 'body'; render(); window.scrollTo(0, 0); break;
       case 'sumdone': ui.tab = 'log'; ui.openLog = ui.summary; ui.summary = null; render(); window.scrollTo(0, 0); break;
       case 'addset': { const it = curPlan().items[i]; const last = it.sets[it.sets.length - 1]; it.sets.push({ w: last.w, r: last.r, tr: last.tr, done: false }); it.open = true; E.save(); render(); break; }
       case 'delset': { const it = curPlan().items[i], j = +el.dataset.j; if (it.sets.length > 1) { it.sets.splice(j, 1); setOpen = null; E.save(); render(); toast('Set deleted'); } break; }

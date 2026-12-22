@@ -233,6 +233,8 @@ export async function photoTexture(T, blob) {
 const DB = 'gfj-char', ST = 'face';
 const open = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const tx = (mode, fn) => open().then((db) => new Promise((res, rej) => { const t = db.transaction(ST, mode), r = fn(t.objectStore(ST)); t.oncomplete = () => { db.close(); res(r && r.result); }; t.onerror = () => { db.close(); rej(t.error); }; }));
-export const loadFace = () => tx('readonly', (s) => s.get('front')).catch(() => null);
-export const saveFace = (rec) => tx('readwrite', (s) => s.put(rec, 'front'));
-export const deleteFace = () => tx('readwrite', (s) => s.delete('front')).catch(() => {});
+// one face per character slot; slot 1 keeps the v4.6 key so an existing face carries over
+const fk = (slot) => (slot ? 'front' + slot : 'front');
+export const loadFace = (slot = 0) => tx('readonly', (s) => s.get(fk(slot))).catch(() => null);
+export const saveFace = (rec, slot = 0) => tx('readwrite', (s) => s.put(rec, fk(slot)));
+export const deleteFace = (slot = 0) => tx('readwrite', (s) => s.delete(fk(slot))).catch(() => {});

@@ -17,7 +17,34 @@ export function getCfg() {
   try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); if (c && FAT[c.sex]) return Object.assign(defaults(c.sex), c); } catch (e) {}
   return null;
 }
-export function setCfg(c) { c.n = (c.n || 0) + 1; localStorage.setItem(KEY, JSON.stringify(c)); return c; }
+// v4.7: up to 3 saved characters ("slots"). KEY always holds the one the exercises use; SLOTS holds all three.
+export const SLOTS = 'gfj.chars', MAX = 3;
+const seq = () => { const v = (+localStorage.getItem('gfj.charSeq') || 0) + 1; localStorage.setItem('gfj.charSeq', v); return v; };
+export function getSlots() {
+  let a = null; try { a = JSON.parse(localStorage.getItem(SLOTS) || 'null'); } catch (e) {}
+  if (!Array.isArray(a)) { // first run: the single v4.6 character becomes slot 1
+    a = [null, null, null]; const c = getCfg(); if (c) { c.slot = 0; a[0] = c; localStorage.setItem(KEY, JSON.stringify(c)); }
+    localStorage.setItem(SLOTS, JSON.stringify(a));
+    if (c && c.n) localStorage.setItem('gfj.charSeq', Math.max(c.n, +localStorage.getItem('gfj.charSeq') || 0));
+  }
+  while (a.length < MAX) a.push(null);
+  return a.slice(0, MAX);
+}
+export const activeSlot = () => { const c = getCfg(); return c && c.slot != null ? c.slot : (getSlots()[0] ? 0 : -1); };
+export const freeSlot = () => getSlots().findIndex((x) => !x);
+// save into a slot (default: the character's own slot) and make it the one in use
+export function setCfg(c, slot) {
+  const a = getSlots(); if (slot == null) slot = c.slot != null ? c.slot : Math.max(0, a.findIndex((x) => !x));
+  c.slot = slot; c.n = seq(); a[slot] = c;
+  localStorage.setItem(SLOTS, JSON.stringify(a)); localStorage.setItem(KEY, JSON.stringify(c)); return c;
+}
+export function useSlot(i) { const c = getSlots()[i]; if (c) localStorage.setItem(KEY, JSON.stringify(c)); return c; }
+// remove a slot; if it was in use, switch to another saved one (or none)
+export function deleteSlot(i) {
+  const a = getSlots(), wasActive = activeSlot() === i; a[i] = null; localStorage.setItem(SLOTS, JSON.stringify(a));
+  if (wasActive) { const j = a.findIndex((x) => x); if (j >= 0) localStorage.setItem(KEY, JSON.stringify(a[j])); else localStorage.removeItem(KEY); }
+  return a;
+}
 // short tag that changes whenever the saved character changes (for picture caches)
 export const tag = (c) => (c ? [c.sex, Math.round(c.muscle * 100), c.fat, c.style, c.hair, c.skin, c.eye, c.face ? 'f' : '', c.n].join('.') : 'none');
 
@@ -29,7 +56,7 @@ const loadG = (GLTFLoader, url) => new Promise((res, rej) => new GLTFLoader().lo
 export async function loadChar(T, GLTFLoader, cfg) {
   cfg = cfg || getCfg() || defaults();
   const hu = hairUrl(cfg.style, cfg.sex);
-  const [body, hg, rec] = await Promise.all([loadBody(T, GLTFLoader, bodyUrl(cfg.sex), cfg.sex), hu ? loadG(GLTFLoader, hu) : null, cfg.face ? loadFace() : null]);
+  const [body, hg, rec] = await Promise.all([loadBody(T, GLTFLoader, bodyUrl(cfg.sex), cfg.sex), hu ? loadG(GLTFLoader, hu) : null, cfg.face ? loadFace(cfg.slot || 0) : null]);
   for (const k of ['skin', 'hair', 'eye']) { body.look[k] = cfg[k]; body.setColor(k, cfg[k]); }
   body.setColor('style', cfg.style);
   const mesh = body.mesh, root = body.root;

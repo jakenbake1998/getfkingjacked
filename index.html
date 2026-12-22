@@ -404,6 +404,29 @@ h2.dd-group{margin-top:30px;padding-top:22px;border-top:1px solid var(--line)}
 .fig-opt .tile-check{top:14px;right:14px}
 .fig-plus{display:grid!important;place-items:center;background:radial-gradient(120% 90% at 50% 30%,#2b3138,#1f252c)!important;border:2px dashed var(--line)}
 .fig-plus svg{width:46%;height:46%;fill:none;stroke:var(--pin);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+/* v4.7 calories */
+.kcal-card{display:flex;align-items:center;gap:14px;width:100%;text-align:left;margin-top:10px;padding:14px 16px;border:1px solid rgba(255,140,60,.35);background:linear-gradient(120deg,rgba(255,120,40,.16),rgba(255,120,40,.04))}
+.kcal-card b{display:block;font:700 26px/1.1 var(--display);color:var(--ink)}.kcal-card small{color:var(--muted);font-size:13px}
+.kcal-ic{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:rgba(255,120,40,.18)}
+.kcal-ic svg{width:24px;height:24px;fill:#ff8a3c}
+.kcal-card.off{border-color:var(--line);background:var(--panel)}.kcal-card.off b{font-size:19px}.kcal-card.off .kcal-ic{background:#262b31}.kcal-card.off svg{fill:var(--muted)}
+.kcal-sub{margin:8px 4px 0;color:#ffa66b}
+/* v4.7 saved characters */
+.ch-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:18px 4px 8px}
+.ch-head b{font:700 20px/1.1 var(--display)}.ch-head small{color:var(--muted);font-size:13px}
+.ch-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ch-slot{display:flex;flex-direction:column;gap:6px}
+.ch-use{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:6px 6px 10px;border-radius:16px;background:var(--panel);border:2px solid transparent;text-align:left;width:100%;transition:border-color .2s,transform .15s}
+.ch-use:active{transform:scale(.97)}.ch-slot.on .ch-use{border-color:var(--pin)}
+.ch-use .fig-prev{margin-bottom:6px}img.fig-prev{object-fit:cover;object-position:50% 20%}
+.ch-use b{font:700 16px/1.1 var(--display);padding:0 3px}.ch-use small{color:var(--muted);font-size:12px;line-height:1.25;padding:0 3px}
+.ch-use .tile-check{top:12px;right:12px}
+.ch-ph{display:grid!important;place-items:center;background:radial-gradient(120% 90% at 50% 30%,#2b3138,#1f252c)!important}.ch-ph svg{width:46%;fill:none;stroke:#8a929b;stroke-width:1.6;stroke-linecap:round}
+.ch-new{border:2px dashed var(--line)}
+.ch-acts{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.ch-acts button{padding:8px 0;border-radius:10px;background:var(--panel);color:var(--ink);font-size:13px;font-weight:600}
+.ch-acts button+button{color:#ff8a8d}
+.ch-more{margin-top:10px;width:100%}
 /* v4.4 day picker */
 .day-pick{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:8px;margin-top:16px}
 .dp{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;min-height:92px;padding:26px 10px 10px;border-radius:16px;background:var(--panel);border:2px solid transparent;text-align:left;transition:border-color .2s,background .2s,transform .15s}
@@ -820,13 +843,13 @@ p,.sub,.tip,.coach-b,.steps-list li,.inj-tip,.about-note,.empty,.avoid,.ex-meta,
 <nav class="tabs" id="tabs"></nav>
 <div id="detail"></div>
 <div id="overlay"></div>
-<script src="js/data.js?v=4.6.0"></script>
-<script src="js/exinfo.js?v=4.6.0"></script>
-<script src="js/figure.js?v=4.6.0"></script>
-<script src="js/mocap.js?v=4.6.0"></script>
-<script src="js/poses.js?v=4.6.0"></script>
-<script src="js/figure3d.js?v=4.6.0"></script>
-<script src="js/engine.js?v=4.6.0"></script>
-<script src="js/app.js?v=4.6.0"></script>
+<script src="js/data.js?v=4.7.0"></script>
+<script src="js/exinfo.js?v=4.7.0"></script>
+<script src="js/figure.js?v=4.7.0"></script>
+<script src="js/mocap.js?v=4.7.0"></script>
+<script src="js/poses.js?v=4.7.0"></script>
+<script src="js/figure3d.js?v=4.7.0"></script>
+<script src="js/engine.js?v=4.7.0"></script>
+<script src="js/app.js?v=4.7.0"></script>
 </body>
 </html>
