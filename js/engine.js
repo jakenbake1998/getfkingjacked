@@ -667,7 +667,7 @@
     if (entries.length) {
       rec = { id: 'w' + Date.now(), date: c.startedAt, day: c.day, minutes, entries };
       rec.records = recordsIn(rec);
-      const k = kcalFor(rec); if (k) { rec.kcal = k.kcal; rec.kcalMeta = { mins: k.mins, met: k.met, bw: k.bw }; }
+      const k = kcalFor(rec); if (k) { rec.kcal = k.kcal; rec.kcalMeta = { mins: k.mins, met: k.met, bw: k.bw, how: k.how }; }
       S.history.push(rec);
       advanceRotation(c.day);
     }
@@ -1108,10 +1108,21 @@
   }
 
   // ---------- plain-text workout export (to paste into Claude) ----------
-  // v4.7: estimated calories for one workout (gross, like a fitness watch). Standard MET formula:
-  // kcal = MET × 3.5 × kg ÷ 200 × minutes. MET rises with how many sets you packed into the time
-  // (strength with long rests ≈ 3.5–4.5, busy sessions ≈ 5–6, circuits up to 6.5). Women burn a little
-  // less per kg at rest (about 8%), and the rate eases slightly with age. Needs your body weight.
+  // v4.7.1: estimated calories for one workout (gross, like a fitness watch), per the 2024 Adult Compendium of
+  // Physical Activities (pacompendium.com). Effort (MET) comes from its weight-training entries:
+  //   02054 multiple exercises, 8-15 reps, normal rests = 3.5 · 02052 squats/deadlifts, hard effort = 5.0
+  //   02050 free weights/machines, vigorous = 6.0 · 02055 circuit / supersets = 5.8
+  // More sets packed into the time moves it from 3.5 toward 6.0; circuit days start at 5.8.
+  // 1 MET = your own resting burn when sex, age, height and weight are known (Harris-Benedict, as the
+  // Compendium's "corrected METs" page gives it); otherwise the standard 3.5 ml/kg/min (kcal/min = MET × 3.5 × kg ÷ 200).
+  function restKcalMin(kg) {
+    const P = S.profile, cm = P.heightIn ? P.heightIn * 2.54 : 0;
+    if (P.sex && P.age && cm) {
+      const day = P.sex === 'f' ? 655.0955 + 1.8496 * cm + 9.5634 * kg - 4.6756 * P.age : 66.473 + 5.0033 * cm + 13.7516 * kg - 6.755 * P.age;
+      return { v: day / 1440, how: 'yours' };
+    }
+    return { v: (3.5 * kg) / 200, how: 'standard' };
+  }
   function kcalFor(h) {
     const bw = bodyweight(); if (!bw || !h) return null;
     const sets = h.entries.reduce((a, e) => a + e.sets.filter((x) => !x.warm).length, 0);
@@ -1119,12 +1130,11 @@
     if (!sets) return null;
     let mins = h.minutes && h.minutes >= sets ? h.minutes : Math.round(sets * 2.5); // under a minute a set = logged afterwards, so guess from the sets
     mins = Math.max(5, Math.min(mins, 120, (sets + warm) * 5 + 10)); // the app left open after the last set doesn't count
-    const density = (sets + warm * 0.5) / mins;
-    let met = Math.max(3.5, Math.min(6.5, 3 + 6 * density));
-    if (/circuit/.test(h.day || '')) met = Math.max(met, 5.5);
-    const P = S.profile, sexF = P.sex === 'f' ? 0.92 : 1, ageF = P.age ? Math.max(0.85, Math.min(1.05, 1 - (P.age - 30) * 0.004)) : 1;
-    const kcal = met * 3.5 * (bw * 0.4536) / 200 * mins * sexF * ageF;
-    return { kcal: Math.round(kcal / 5) * 5, met: Math.round(met * 10) / 10, mins, bw };
+    const density = (sets + warm * 0.5) / mins; // sets per minute: ~0.3 is normal rests, 0.6+ is circuit pace
+    let met = Math.max(3.5, Math.min(6.0, 3.5 + ((density - 0.3) / 0.3) * 2.5));
+    if (/circuit/.test(h.day || '')) met = Math.max(met, 5.8);
+    const rest = restKcalMin(bw * 0.4536);
+    return { kcal: Math.round((met * rest.v * mins) / 5) * 5, met: Math.round(met * 10) / 10, mins, bw, how: rest.how };
   }
   function exportForClaude(days) {
     const since = Date.now() - (days || 30) * DAY;

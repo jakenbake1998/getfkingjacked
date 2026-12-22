@@ -45,6 +45,19 @@ const CSS = `
 .cb-sw button.ph::after{content:'';position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23eceff2' stroke-width='2.4'%3E%3Cpath d='M4 8h3l2-3h6l2 3h3v11H4z'/%3E%3Ccircle cx='12' cy='13' r='3.5'/%3E%3C/svg%3E") center/10px no-repeat}
 .cb-sub{color:var(--muted);font-size:14px;margin:6px 0 0}
 .cb-face{display:flex;gap:12px;align-items:center;margin-top:10px}
+.cb-shots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.cb-shot{position:relative;display:flex;flex-direction:column;gap:6px;cursor:pointer}
+.cb-shot input{display:none}
+.cb-shot .pic{position:relative;aspect-ratio:3/4;border-radius:12px;background:var(--panel2);border:2px dashed var(--line);display:grid;place-items:center;overflow:hidden}
+.cb-shot .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cb-shot .pic svg{width:34%;fill:none;stroke:var(--muted);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.cb-shot.has .pic{border-style:solid;border-color:transparent}
+.cb-shot.ok .pic{border-color:#3ecf8e}.cb-shot.bad .pic{border-color:#ff6b6b}
+.cb-shot .tag{position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:800 13px/1 system-ui;color:#0c1a12;background:#3ecf8e}
+.cb-shot.bad .tag{background:#ff6b6b;color:#fff}
+.cb-shot b{font-size:14px;line-height:1.1}.cb-shot small{color:var(--muted);font-size:12px;line-height:1.25}
+.cb-shot.ok small{color:#3ecf8e}.cb-shot.bad small{color:#ff8a8a}
+.cb-shot.off{opacity:.45;pointer-events:none}
 .cb-face img{width:64px;height:78px;object-fit:cover;border-radius:12px;background:var(--panel2);flex:none}
 .cb-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .cb-btn{height:44px;padding:0 14px;border-radius:12px;background:var(--panel2);font-weight:700;font-size:15px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
@@ -75,7 +88,7 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
   const saved = slot != null ? getSlots()[slot] : fresh ? null : getCfg();
   let target = slot != null ? slot : fresh ? freeSlot() : (saved && saved.slot != null ? saved.slot : Math.max(0, freeSlot()));
   const S = { cfg: Object.assign({}, saved || defaults('male')), body: null, view: 'body', yaw: 0.5, spin: 0.35, drag: null, h: 1.73,
-    face: undefined /* undefined = the saved one (not read yet), null = none, else a record */, faceTex: null, faceUrl: null, sides: [], front: null, busy: false };
+    face: undefined /* undefined = the saved one (not read yet), null = none, else a record */, faceTex: null, faceUrl: null, sides: [null, null], sideUrls: [], front: null, busy: false };
   const root = document.createElement('div'); root.className = 'cb'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Make your own character');
   root.innerHTML = `<div class="cb-in">
     <div class="cb-top"><div><div class="kicker">Exercise figure</div><h1>Make your own</h1></div><button class="cb-x" data-a="close" aria-label="Close">${X}</button></div>
@@ -88,14 +101,10 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
     <div class="cb-card"><div class="cb-lab">Hair</div><div class="cb-chips" id="cb-style"></div><div class="cb-sw" id="cb-hair" aria-label="Hair colour"></div></div>
     <div class="cb-card"><div class="cb-lab">Skin</div><div class="cb-sw" id="cb-skin" aria-label="Skin colour"></div><div class="cb-lab">Eyes</div><div class="cb-sw" id="cb-eye" aria-label="Eye colour"></div></div>
     <div class="cb-card"><div class="cb-lab">Add your face</div>
-      <div class="cb-sub">A clear, front-on photo, looking straight at the camera. Side photos are optional and help the nose and chin. Your photos stay on this phone.</div>
-      <div class="cb-face" id="cb-faceRow" hidden><img id="cb-faceImg" alt="Your face"><div class="cb-sub" id="cb-faceTxt"></div></div>
-      <div class="cb-btns">
-        <label class="cb-btn">Take photo<input type="file" accept="image/*" capture="user" data-f="front"></label>
-        <label class="cb-btn">Upload photo<input type="file" accept="image/*" data-f="front"></label>
-        <label class="cb-btn quiet" id="cb-sideBtn" hidden>Add side photo<input type="file" accept="image/*" data-f="side"></label>
-        <button class="cb-btn quiet" id="cb-faceDel" data-a="noface" hidden>Remove face</button>
-      </div>
+      <div class="cb-sub" id="cb-faceHint"></div>
+      <div class="cb-shots" id="cb-shots"></div>
+      <div class="cb-sub" id="cb-faceTxt"></div>
+      <div class="cb-btns"><button class="cb-btn quiet" id="cb-faceDel" data-a="noface" hidden>Remove face</button></div>
       <div class="cb-status" id="cb-status"></div></div>
   </div>
   <div class="cb-dock"><div class="cb-dock-in"><button class="cb-cancel" data-a="close">Cancel</button><button class="cb-save" data-a="save">Save</button></div></div>`;
@@ -186,43 +195,59 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
     const st = $('#cb-style'); st.innerHTML = '';
     HAIRSTYLE.forEach(({ id, label }) => { const bt = document.createElement('button'); bt.textContent = label; bt.setAttribute('aria-pressed', c.style === id);
       bt.onclick = () => { c.style = id; swatches(); if (S.body) pickHair(S.body, id).catch(() => status('Could not load that hair style.', true)); }; st.append(bt); });
-    $('#cb-faceRow').hidden = !fr; $('#cb-faceDel').hidden = !fr; $('#cb-sideBtn').hidden = !fr || S.sides.length >= 2;
-    $('#cb-faceTxt').textContent = fr ? (fr.sides ? `Face from your front photo and ${fr.sides} side photo${fr.sides > 1 ? 's' : ''}.` : 'Face from your front photo.') + ' Skin and hair colours marked with a camera came from it.' : '';
+    shots();
     root.querySelectorAll('[data-view]').forEach((bt) => bt.setAttribute('aria-pressed', bt.dataset.view === S.view));
+  }
+  // the three photo slots: front (needed), then two optional side photos; each shows the picture and whether it was read
+  const CAM = '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>';
+  function shots() {
+    const fr = S.face, busy = S.busy, box = $('#cb-shots'); if (!box) return;
+    const sideOk = (fr && fr.sideOk) || [], sideTh = (fr && fr.sideThumbs) || [];
+    const cell = (k, label, img, state, note, off) => `<label class="cb-shot ${img ? 'has' : ''} ${state || ''} ${off ? 'off' : ''}"><span class="pic">${img ? `<img src="${img}" alt="">` : CAM}${state === 'ok' ? '<span class="tag">✓</span>' : state === 'bad' ? '<span class="tag">!</span>' : ''}</span><b>${label}</b><small>${note}</small><input type="file" accept="image/*" data-f="${k}"></label>`;
+    const sideCell = (i, label) => {
+      const img = S.sideUrls[i] || sideTh[i], ok = sideOk[i];
+      return cell('side' + i, label, img, img ? (ok ? 'ok' : ok === false ? 'bad' : '') : '', img ? (ok ? 'Used for nose and chin' : ok === false ? 'No face found. Tap to retake.' : 'Reading…') : 'Optional. Turn your head ' + (i ? 'right' : 'left'), !fr || busy);
+    };
+    box.innerHTML = cell('front', 'Front', S.faceUrl, fr ? 'ok' : '', fr ? 'Your face. Tap to retake.' : 'Look straight at the camera', busy) + sideCell(0, 'Left side') + sideCell(1, 'Right side');
+    $('#cb-faceHint').textContent = !fr ? 'Start with a clear front photo in good light. Your photos stay on this phone.'
+      : 'Side photos are optional. They fine-tune the shape of your nose and chin a little; your look comes from the front photo.';
+    $('#cb-faceTxt').textContent = fr ? 'Skin and hair colours marked with a camera came from your front photo.' : '';
+    $('#cb-faceDel').hidden = !fr;
   }
   async function setFace(rec) {
     if (S.faceUrl) URL.revokeObjectURL(S.faceUrl);
     if (S.faceTex) S.faceTex.dispose();
     S.face = rec; S.faceTex = rec ? await photoTexture(THREE, rec.blob) : null; S.faceUrl = rec ? URL.createObjectURL(rec.blob) : null;
-    if (rec) $('#cb-faceImg').src = S.faceUrl;
+
     Object.values(bodies).forEach((p) => p.then((b) => { b.faceRec = undefined; }));
     if (S.body) { await faceOn(S.body); }
   }
   async function photos(side) {
-    S.busy = true; $('.cb-save').disabled = true;
+    S.busy = true; $('.cb-save').disabled = true; shots();
     try {
       status('Loading the face reader (about 18 MB, first time only)…');
       await tracker();
       status('Reading your face…');
       const rec = await readPhotos(THREE, S.front, S.sides);
-      if (side && S.face) { rec.skin = S.face.skin; rec.hair = S.face.hair; } // a side photo only adds depth: keep the colours
+      if (side !== false && S.face) { rec.skin = S.face.skin; rec.hair = S.face.hair; } // a side photo only adds depth: keep the colours
       await setFace(rec);
-      if (!side) { S.cfg.skin = rec.skin; S.cfg.hair = rec.hair; if (S.body) looks(); }
+      if (side === false) { S.cfg.skin = rec.skin; S.cfg.hair = rec.hair; if (S.body) looks(); }
       S.view = 'face'; frame(); swatches();
-      status(S.sides.length && !rec.sides ? 'Face added. The side photo could not be read, so only the front was used.' : 'Face added. Tap Save to keep it.');
+      const isSide = side !== false, sideBad = isSide && (rec.sideOk || [])[side] === false;
+      status(!isSide ? 'Front photo added. Add side photos if you like, or tap Save.' : sideBad ? 'That side photo had no face the reader could find, so it wasn’t used. Try one with your whole profile in view.' : 'Side photo added and used. Tap Save to keep it.', sideBad);
     } catch (e) {
       status((e && e.message) || 'Could not read that photo.', true);
       if (!S.face) S.front = null;
-      S.sides = S.sides.slice(0, S.face ? S.face.sides || 0 : 0);
-    } finally { S.busy = false; $('.cb-save').disabled = false; }
+      if (side != null && side !== false) { S.sides[side] = null; S.sideUrls[side] = null; }
+    } finally { S.busy = false; $('.cb-save').disabled = false; shots(); }
   }
   root.addEventListener('change', async (e) => {
     const inp = e.target; if (!inp.files || !inp.files[0]) return;
     const f = inp.files[0]; inp.value = '';
     let c; try { c = await fileToCanvas(f); } catch (er) { status('Could not open that picture.', true); return; }
-    const side = inp.dataset.f !== 'front';
-    if (!side) { S.front = c; S.sides = []; }
-    else { if (!S.front && S.face) S.front = await fileToCanvas(S.face.blob); S.sides.push(c); } // reopened later: the saved face picture stands in for the front photo
+    const side = inp.dataset.f === 'front' ? false : +inp.dataset.f.slice(4);
+    if (side === false) { S.front = c; S.sides = [null, null]; S.sideUrls = []; }
+    else { if (!S.front && S.face) S.front = await fileToCanvas(S.face.blob); S.sides[side] = c; S.sideUrls[side] = c.toDataURL('image/jpeg', 0.7); } // reopened later: the saved face picture stands in for the front photo
     photos(side);
   });
   musEl.addEventListener('input', () => { S.cfg.muscle = musEl.value / 100; dials(); });
@@ -239,7 +264,7 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
     if (t.dataset.view) { S.view = t.dataset.view; frame(); swatches(); return; }
     const a = t.dataset.a;
     if (a === 'close') close();
-    else if (a === 'noface') { S.front = null; S.sides = []; await setFace(null); const d = defaults(S.cfg.sex); Object.assign(S.cfg, { skin: d.skin, hair: d.hair }); if (S.body) looks(); S.view = 'body'; frame(); swatches(); status('Face removed.'); }
+    else if (a === 'noface') { S.front = null; S.sides = [null, null]; S.sideUrls = []; await setFace(null); const d = defaults(S.cfg.sex); Object.assign(S.cfg, { skin: d.skin, hair: d.hair }); if (S.body) looks(); S.view = 'body'; frame(); swatches(); status('Face removed.'); }
     else if (a === 'save') {
       if (S.busy) return;
       t.disabled = true;

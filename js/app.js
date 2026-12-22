@@ -339,10 +339,10 @@
     while (a.length < 3) a.push(null); return a.slice(0, 3);
   }
   function activeCharSlot(a) { let c = null; try { c = JSON.parse(localStorage.getItem('gfj.char') || 'null'); } catch (e) {} return c ? (c.slot != null ? c.slot : 0) : -1; }
-  const charChanged = (msg) => { delete figPrev.custom; delete figPrev.custom_busy; if (window.Figure3D) { Figure3D.reloadCustom && Figure3D.reloadCustom(); Figure3D.setStyle(localStorage.getItem('gfj.char') ? 'custom' : 'jake3d'); } render(); msg && toast(msg); };
+  const charChanged = (msg) => { if (window.Figure3D) { Figure3D.reloadCustom && Figure3D.reloadCustom(); Figure3D.setStyle(localStorage.getItem('gfj.char') ? 'custom' : 'jake3d'); } render(); msg && toast(msg); };
   function openBuilder(el, opts) {
     if (el._opening) return; el._opening = true;
-    import('./custom/builder.js?v=2').then((B) => B.open(Object.assign({
+    import('./custom/builder.js?v=3').then((B) => B.open(Object.assign({
       onSave: (c) => charChanged('Saved as character ' + ((c && c.slot) + 1)),
       onClose: () => { el._opening = false; },
     }, opts))).catch(() => { el._opening = false; toast('Could not open the builder. Check your connection.'); });
@@ -1106,10 +1106,11 @@
     if (!els.length || !window.Figure3D || !Figure3D.turntable || Figure3D.failed) return;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     els.forEach((el) => {
-      const k = el.dataset.prev;
+      const st = el.dataset.prev; let n = 0; if (st === 'custom') { try { n = (JSON.parse(localStorage.getItem('gfj.char') || '{}') || {}).n || 0; } catch (e) {} }
+      const k = st === 'custom' ? 'custom#' + n : st; // each saved character keeps its own spinning preview, so switching never shows the old one
       const show = (fr) => { if (!el.firstChild) { const im = new Image(); im.alt = ''; el.appendChild(im); } el.firstChild.src = fr[0]; el._fr = fr; };
       if (figPrev[k]) show(figPrev[k]);
-      else if (!figPrev[k + '_busy']) { figPrev[k + '_busy'] = 1; setTimeout(() => Figure3D.turntable(k, 'db_shoulder_press', still ? 1 : 36, 240).then((fr) => { figPrev[k] = fr; document.querySelectorAll(`[data-prev="${k}"]`).forEach((e) => show(fr)); }).catch(() => {}), ({ classic: 50, male: 250, female: 450, custom: 600 }[k] || 700)); }
+      else if (!figPrev[k + '_busy']) { figPrev[k + '_busy'] = 1; setTimeout(() => Figure3D.turntable(st, 'db_shoulder_press', still ? 1 : 36, 240).then((fr) => { figPrev[k] = fr; if (el.isConnected) show(fr); else document.querySelectorAll(`[data-prev="${st}"]`).forEach((e) => { if (!e.firstChild) { const im = new Image(); im.alt = ''; e.appendChild(im); } e.firstChild.src = fr[0]; e._fr = fr; }); }).catch(() => {}), ({ classic: 50, male: 250, female: 450, custom: 600 }[k] || 700)); }
     });
     if (figPrevTimer || still) return;
     let i = 0;
@@ -1173,7 +1174,7 @@
         const slots = charSlots(), act = activeCharSlot(slots), full = slots.every(Boolean);
         const PH = '<span class="fig-prev fig-plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/><path d="M19 3v5M16.5 5.5h5"/></svg></span>';
         const slotCard = (c, i) => c
-          ? `<div class="ch-slot ${st === 'custom' && act === i ? 'on' : ''}"><button class="ch-use" data-act="charuse" data-i="${i}" aria-pressed="${st === 'custom' && act === i}">${st === 'custom' && act === i ? '<span class="fig-prev" data-prev="custom"></span>' : c.thumb ? `<img class="fig-prev" src="${c.thumb}" alt="">` : '<span class="fig-prev ch-ph"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg></span>'}<b>Character ${i + 1}</b><small>${c.sex === 'female' ? 'Female' : 'Male'}${c.face ? ', your face' : ''}</small><span class="tile-check"></span></button>
+          ? `<div class="ch-slot ${st === 'custom' && act === i ? 'on' : ''}"><button class="ch-use ${st === 'custom' && act === i ? 'on' : ''}" data-act="charuse" data-i="${i}" aria-pressed="${st === 'custom' && act === i}">${st === 'custom' && act === i ? `<span class="fig-prev" data-prev="custom">${c.thumb ? `<img src="${c.thumb}" alt="">` : ''}</span>` : c.thumb ? `<img class="fig-prev" src="${c.thumb}" alt="">` : '<span class="fig-prev ch-ph"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg></span>'}<b>Character ${i + 1}</b><small>${c.sex === 'female' ? 'Female' : 'Male'}${c.face ? ', your face' : ''}</small><span class="tile-check"></span></button>
              <div class="ch-acts"><button data-act="charedit" data-i="${i}">Edit</button><button data-act="chardel" data-i="${i}" aria-label="Delete character ${i + 1}">Delete</button></div></div>`
           : `<div class="ch-slot"><button class="ch-use ch-new" data-act="charnew" data-i="${i}">${PH}<b>New character</b><small>Empty slot ${i + 1}</small></button></div>`;
         const mine = `<div class="ch-head"><b>Make your own</b><small>Save up to 3. Tap one to use it.</small></div><div class="ch-slots">${slots.map(slotCard).join('')}</div>${full ? '<button class="btn-quiet ch-more" data-act="charnew" data-i="-1">Make another (replaces one)</button>' : ''}`;
@@ -1189,7 +1190,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.7</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.7.1</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Settings: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button></div>
@@ -1404,7 +1405,7 @@
       }
       case 'treset': E.S.timer.endsAt = Date.now() + (E.S.timer.base || E.S.timer.total) * 1000; E.S.timer.total = E.S.timer.base || E.S.timer.total; E.S.timer.beeped = false; E.save(); tick(); break;
       case 'kcalinfo': { const h = E.S.history.find((x) => x.id === ui.summary) || E.S.history[E.S.history.length - 1], k = h.kcalMeta || E.kcalFor(h), P = E.S.profile;
-        sheet(`<h3>How calories are estimated</h3><ol class="steps-list"><li>It uses the standard exercise formula: effort level (MET) × your weight × minutes.</li><li>This workout: ${k ? `${k.mins} active minutes at effort ${k.met}, ${fmtW(k.bw)} lb` : 'your logged minutes and weight'}. More sets in less time means a higher effort level.</li><li>${P.sex ? (P.sex === 'f' ? 'Female: about 8% lower, because women burn a little less per pound at rest.' : 'Male: no adjustment.') : 'Add your sex in About you for a closer number.'}${P.age ? ' Age ' + P.age + ' is factored in slightly.' : ''}</li><li>It’s an estimate, usually within about 20%. A heart-rate watch will be closer.</li></ol><button class="btn-main" data-act="close">Got it</button>`); break; }
+        sheet(`<h3>How calories are estimated</h3><ol class="steps-list"><li>Effort level (MET) × your resting burn × minutes. The effort levels come from the 2024 Compendium of Physical Activities, the standard research table: 3.5 for normal sets with rests, 5.0–6.0 for hard heavy lifting, 5.8 for circuits.</li><li>This workout: ${k ? `${k.mins} active minutes at effort ${k.met}, ${fmtW(k.bw)} lb` : 'your logged minutes and weight'}. More sets in less time means a higher effort level.</li><li>${k && k.how === 'yours' ? 'Your resting burn is worked out from your sex, age, height and weight (the Harris-Benedict equation).' : 'Add your sex, age and height in About you to use your own resting burn. Until then it uses the standard average for your weight.'}</li><li>It’s an estimate. Research puts these within about 20% for most people. A heart-rate watch will be closer.</li></ol><button class="btn-main" data-act="close">Got it</button>`); break; }
       case 'kcalgo': ui.summary = null; ui.tab = 'body'; render(); window.scrollTo(0, 0); break;
       case 'sumdone': ui.tab = 'log'; ui.openLog = ui.summary; ui.summary = null; render(); window.scrollTo(0, 0); break;
       case 'addset': { const it = curPlan().items[i]; const last = it.sets[it.sets.length - 1]; it.sets.push({ w: last.w, r: last.r, tr: last.tr, done: false }); it.open = true; E.save(); render(); break; }

@@ -24,11 +24,24 @@ export function tracker() {
     const obj = await (await fetch(MP + 'canonical_face_model.obj')).text();
     const CV = []; obj.split('\n').forEach((l) => { if (l.startsWith('v ')) CV.push(l.slice(2).trim().split(/\s+/).map(Number)); });
     const MIR = CV.map((p, i) => { let best = i, bd = 1e9; CV.forEach((q, j) => { const d = (q[0] + p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2; if (d < bd) { bd = d; best = j; } }); return best; });
-    return (im) => {
+    const once = (im) => {
       let r = fl.detect(im); if (r.faceLandmarks[0]) return r.faceLandmarks[0].slice(0, N).map((p) => ({ x: p.x, y: p.y, z: p.z }));
       const w = im.width, h = im.height, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.translate(w, 0); x.scale(-1, 1); x.drawImage(im, 0, 0);
       r = fl.detect(c); const L = r.faceLandmarks[0]; if (!L) return null;
       const out = new Array(N); for (let i = 0; i < N; i++) { const p = L[i]; out[MIR[i]] = { x: 1 - p.x, y: p.y, z: p.z }; } return out;
+    };
+    // a face that's small in the picture (side photos, selfies held far away): try zoomed-in crops, then map the points back
+    const CROPS = [[0.1, 0.1, 0.8, 0.8], [0.15, 0.05, 0.7, 0.6], [0.2, 0.15, 0.6, 0.6], [0, 0, 0.75, 0.75], [0.25, 0, 0.75, 0.75], [0.1, 0.2, 0.8, 0.7]];
+    return (im) => {
+      const L = once(im); if (L) return L;
+      const W = im.width, H = im.height;
+      for (const [cx, cy, cw, ch] of CROPS) {
+        const k = document.createElement('canvas'); k.width = Math.round(cw * W); k.height = Math.round(ch * H);
+        k.getContext('2d').drawImage(im, cx * W, cy * H, k.width, k.height, 0, 0, k.width, k.height);
+        const Lc = once(k); if (!Lc) continue;
+        return Lc.map((p) => ({ x: cx + p.x * cw, y: cy + p.y * ch, z: (p.z * k.width) / W }));
+      }
+      return null;
     };
   })().catch((e) => { trk = null; throw e; }));
 }
@@ -79,6 +92,7 @@ function cholSolve(K, rhs) {
 // ---------------------------------------------------------------- reading photos
 // front: a canvas; sides: canvases (optional). Returns the record that gets saved: a cropped face picture (JPEG blob, ~512 px),
 // its landmarks in that picture's pixels (x right, y down, z toward the camera, same scale), and skin/hair colours from the photo.
+const thumbOf = (c) => { const t = document.createElement('canvas'), k = 120 / Math.max(c.width, c.height); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/jpeg', 0.75); };
 export async function readPhotos(T, front, sides = []) {
   const detect = await tracker();
   const L = detect(front);
@@ -86,9 +100,10 @@ export async function readPhotos(T, front, sides = []) {
   const PW = front.width, PH = front.height;
   let P3 = L.map((p) => [p.x * PW, p.y * PH, p.z * PW]);
   // side photos: line each one's 3D read up with the front's and average the depth (a side view sees the nose and chin best)
-  let used = 0;
+  let used = 0; const sideOk = [];
   for (const sc of sides) {
-    const Ls = detect(sc); if (!Ls) continue;
+    if (!sc) { sideOk.push(null); continue; }
+    const Ls = detect(sc); sideOk.push(!!Ls); if (!Ls) continue;
     const S3 = Ls.map((p) => [p.x * sc.width, p.y * sc.height, p.z * sc.width]);
     const M = similarity(T, S3, P3), v = new T.Vector3();
     used++;
@@ -115,7 +130,7 @@ export async function readPhotos(T, front, sides = []) {
   const cc = document.createElement('canvas'); cc.width = cw; cc.height = ch; cc.getContext('2d').drawImage(front, x0, y0, x1 - x0, y1 - y0, 0, 0, cw, ch);
   const blob = await new Promise((res) => cc.toBlob(res, 'image/jpeg', 0.9));
   const lm = new Float32Array(N * 3); P3.forEach(([x, y, z], i) => { lm[3 * i] = (x - x0) * s; lm[3 * i + 1] = (y - y0) * s; lm[3 * i + 2] = z * s; });
-  return { v: 1, w: cw, h: ch, lm, blob, skin: hex(skinRGB), hair: hex(hairRGB), sides: used };
+  return { v: 1, w: cw, h: ch, lm, blob, skin: hex(skinRGB), hair: hex(hairRGB), sides: used, sideOk, sideThumbs: sides.map((c) => (c ? thumbOf(c) : null)) };
 }
 
 // ---------------------------------------------------------------- the body's own head landmarks (made once, ahead of time)
