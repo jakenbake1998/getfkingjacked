@@ -119,40 +119,78 @@
   const DB_CHOICES = (() => { const o = []; for (let w = 2.5; w <= 25.01; w += 2.5) o.push(+w.toFixed(1)); for (let w = 30; w <= 100; w += 5) o.push(w); return o; })();
   const DB_ODD = [3, 8, 12];
   const dbGrid = (sel, act) => `<div class="db-grid">${DB_CHOICES.concat(DB_ODD.filter((x) => !DB_CHOICES.includes(x))).sort((a, b) => a - b).map((w) => `<button class="dbc ${sel.includes(w) ? 'on' : ''} ${DB_ODD.includes(w) && !DB_CHOICES.includes(w) ? 'odd' : ''}" data-act="${act}" data-v="${w}">${w}</button>`).join('')}</div>`;
+  // v4.2: icons + the animated "your plan" card (flame for strength plans, speed lines for tone plans)
+  const SU_IC = {
+    home: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/></svg>',
+    gym: '<svg viewBox="0 0 24 24"><path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/></svg>',
+    flame: '<svg class="fill" viewBox="0 0 24 24"><path d="M12 2c.6 3.6 4.9 5.6 4.9 11.1A4.9 4.9 0 0 1 12 18a4.9 4.9 0 0 1-4.9-4.9c0-2.7 1.6-4 1.9-6.4 1.4 1 2.1 2.6 2.1 4.1 1.2-2 1.6-5.6.9-8.8zM12 22a3 3 0 0 1-3-3c0-1.8 1.6-2.6 2-4.2 1.9 1.2 4 2.4 4 4.2a3 3 0 0 1-3 3z"/></svg>',
+    bolt: '<svg class="fill" viewBox="0 0 24 24"><path d="M13.5 2L4 14h7l-1.5 8L19 10h-7l1.5-8z"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    bench: '<svg viewBox="0 0 24 24"><path d="M2 9h20M5 6v6M19 6v6M3.5 7.5v3M20.5 7.5v3M7 15h10M9 15v4M15 15v4"/></svg>',
+  };
+  // Add-on cards: pick any on top of your plan. New add-ons only need an entry in ADDONS (data.js).
+  function addonCards(on, act) {
+    return `<div class="addons">${Object.keys(ADDONS).map((k) => { const a = ADDONS[k]; const sel = !!(on && on[k]); return `<button class="addon ${sel ? 'on' : ''}" data-act="${act}" data-k="${k}" aria-pressed="${sel}" style="--a1:${a.c1};--a2:${a.c2}">
+      <span class="ad-top"><span class="ad-ic">${SU_IC[k] || SU_IC.plus}</span><span class="ad-t"><b>${esc(a.name)}</b><small>${esc(a.by)}</small></span><span class="ad-sw"><i></i></span></span>
+      <span class="ad-day">${esc(a.day)}</span>
+      <span class="ad-does">${a.does.map((x) => `<span>${esc(x)}</span>`).join('')}</span></button>`; }).join('')}</div>`;
+  }
+  function planCard(p, o = {}) {
+    const fx = p.fx === 'flame'
+      ? Array.from({ length: 9 }, (_, i) => `<i class="fl" style="--x:${6 + i * 11}%;--s:${(0.75 + ((i * 37) % 5) / 10).toFixed(2)};--d:-${(i * 0.23).toFixed(2)}s"></i>`).join('')
+        + Array.from({ length: 12 }, (_, i) => `<b class="em" style="--x:${(i * 41) % 94 + 3}%;--d:-${(i * 0.37).toFixed(2)}s;--t:${(1.7 + (i % 3) * 0.5).toFixed(1)}s"></b>`).join('')
+      : Array.from({ length: 14 }, (_, i) => `<i class="sl" style="--y:${4 + i * 7}%;--w:${30 + ((i * 23) % 50)}%;--d:-${(i * 0.19).toFixed(2)}s;--t:${(0.55 + (i % 4) * 0.17).toFixed(2)}s"></i>`).join('');
+    const tags = (o.tags || []).filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('');
+    const ons = Object.keys(o.addons || {}).filter((k) => o.addons[k] && ADDONS[k]);
+    const stamps = ons.length ? `<div class="pc-addons">${ons.map((k) => `<span class="pc-addon" style="--a1:${ADDONS[k].c1};--a2:${ADDONS[k].c2}">${SU_IC.plus}${esc(ADDONS[k].name)}</span>`).join('')}</div>` : '';
+    return `<div class="plan-card ${p.fx}${o.reveal ? ' reveal' : ''}" style="--c1:${p.c1};--c2:${p.c2}"><div class="pc-fx" aria-hidden="true">${fx}</div>
+      <div class="pc-body"><div class="pc-kick">${p.fx === 'flame' ? SU_IC.flame : SU_IC.bolt}<span>Your plan</span><em>${p.n} of 16</em></div>
+      <div class="pc-name">${esc(p.name)}</div><div class="pc-line">${esc(p.line)}</div>${tags ? `<div class="pc-tags">${tags}</div>` : ''}${stamps}</div></div>`;
+  }
+  const planPill = (p) => `<div class="pill-row"><div class="plan-pill ${p.fx}" style="--c1:${p.c1};--c2:${p.c2}">${p.fx === 'flame' ? SU_IC.flame : SU_IC.bolt}${esc(p.name)}</div>${Object.keys(E.S.addons || {}).filter((k) => E.S.addons[k] && ADDONS[k]).map((k) => `<div class="addon-pill" style="--a1:${ADDONS[k].c1};--a2:${ADDONS[k].c2}">${SU_IC.plus}${esc(ADDONS[k].name)}</div>`).join('')}</div>`;
+  const myPlan = () => { const P = E.S.profile; return planFor(P.place || (E.S.settings.equipment.barbell ? 'gym' : 'home'), P.goal, P.split); };
+
   function renderSetup() {
-    const s = ui.setup || (ui.setup = { name: '', place: 'home', goal: 'tone', split: 'glute', minutes: 40, dumbbells: [5, 12], joints: {}, stepGoal: 8000 });
-    const opt = (key, val, label, sub) => `<button class="pick ${s[key] === val ? 'on' : ''}" data-act="su" data-k="${key}" data-v="${val}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+    const s = ui.setup || (ui.setup = { name: '', place: 'home', goal: 'tone', split: 'glute', minutes: 40, dumbbells: [5, 12], joints: {}, stepGoal: 8000, addons: {} });
+    const tile = (key, val, ic, label, sub, cls) => `<button class="tile ${cls || ''} ${s[key] === val ? 'on' : ''}" data-act="su" data-k="${key}" data-v="${val}" aria-pressed="${s[key] === val}"><span class="tile-ic">${ic}</span><b>${label}</b><small>${sub}</small><span class="tile-check"></span></button>`;
+    const seg = (key, vals, fmt) => `<div class="seg-row">${vals.map((v) => `<button class="${s[key] === v ? 'on' : ''}" data-act="su" data-k="${key}" data-v="${v}">${fmt(v)}</button>`).join('')}</div>`;
+    const p = planFor(s.place, s.goal, s.split);
+    const reveal = ui.suPlanKey !== p.key; ui.suPlanKey = p.key;
+    const sore = JOINTS.filter((j) => s.joints[j.id]).map((j) => j.name.toLowerCase());
     app.innerHTML = `
-      <div class="setup">
-        <img class="setup-icon" src="icons/icon-192.png" alt="">
-        <h1>Let’s set you up</h1>
-        <p class="sub">Takes a minute. Everything stays on this phone.</p>
+      <div class="setup su2">
+        <div class="su-hero"><img class="setup-icon" src="icons/icon-192.png" alt=""><div><h1>Build your plan</h1><p class="sub">A few quick picks. Everything stays on this phone.</p></div></div>
 
-        <label class="lbl" for="su-name">Your name</label>
-        <input id="su-name" class="text-in" value="${esc(s.name)}" placeholder="First name" autocomplete="given-name">
+        <section class="su-step ${s.name ? 'done' : ''}"><div class="su-h"><span class="su-n">1</span>What should we call you?</div>
+          <input id="su-name" class="text-in" value="${esc(s.name)}" placeholder="First name" autocomplete="given-name"></section>
 
-        <div class="lbl">Where do you work out?</div>
-        <div class="picks two">${opt('place', 'home', 'At home', 'Dumbbells and bodyweight')}${opt('place', 'gym', 'At a gym', 'Racks, cables, machines')}</div>
+        <section class="su-step done"><div class="su-h"><span class="su-n">2</span>Where do you train?</div>
+          <div class="tiles two">${tile('place', 'home', SU_IC.home, 'At home', 'Dumbbells and bodyweight')}${tile('place', 'gym', SU_IC.gym, 'At a gym', 'Racks, cables, machines')}</div>
+          ${s.place === 'home' ? `<div class="su-sub">Which dumbbells do you have? Tap each pair (lb)</div>${dbGrid(s.dumbbells, 'sudb')}` : ''}</section>
 
-        ${s.place === 'home' ? `<div class="lbl">Which dumbbells do you have?</div>
-        <div class="lbl-sub" style="margin:-4px 0 8px">Tap each pair you own (lb)</div>${dbGrid(s.dumbbells, 'sudb')}` : ''}
+        <section class="su-step done"><div class="su-h"><span class="su-n">3</span>What’s the goal?</div>
+          <div class="tiles two">${tile('goal', 'strength', SU_IC.flame, 'Get stronger', 'Heavier weights, longer rests', 'g-strength')}${tile('goal', 'tone', SU_IC.bolt, 'Tone and lean out', 'More reps, short rests', 'g-tone')}</div></section>
 
-        <div class="lbl">Main goal</div>
-        <div class="picks two">${opt('goal', 'tone', 'Tone and lose weight', 'More reps, short rests')}${opt('goal', 'strength', 'Get stronger', 'Heavier weights, longer rests')}</div>
+        <section class="su-step done"><div class="su-h"><span class="su-n">4</span>How should the week rotate?</div>
+          ${Object.keys(SPLITS).map((k) => `<button class="split-row ${s.split === k ? 'on' : ''}" data-act="su" data-k="split" data-v="${k}"><span class="tile-check"></span><b>${SPLITS[k].name}</b>${SPLITS[k].why ? `<small class="split-why">${esc(SPLITS[k].why)}</small>` : ''}
+            <span class="day-pills">${SPLITS[k].order.map((d, i) => `<span>${i + 1}. ${esc(DAYS[d].name)}</span>`).join('')}</span></button>`).join('')}</section>
 
-        <div class="lbl">Weekly plan</div>
-        <div class="picks">${Object.keys(SPLITS).map((k) => opt('split', k, SPLITS[k].name, SPLITS[k].order.map((d) => DAYS[d].name).join(', then '))).join('')}</div>
+        <section class="su-step done"><div class="su-h"><span class="su-n">5</span>How long per workout?</div>
+          ${seg('minutes', [30, 40, 45, 60, 75], (m) => m + '<small> min</small>')}</section>
 
-        <div class="lbl">Workout length</div>
-        <div class="chips">${[30, 40, 45, 60, 75].map((m) => `<button class="chip ${s.minutes === m ? 'on' : ''}" data-act="su" data-k="minutes" data-v="${m}">${m} min</button>`).join('')}</div>
+        <section class="su-step done"><div class="su-h"><span class="su-n">6</span>Anything sore?</div>
+          <div class="su-sub" style="margin-top:-4px">Tap a joint to protect it. Lifts that strain it are left out.</div>
+          <div class="chips">${JOINTS.map((j) => `<button class="chip ${s.joints[j.id] ? 'warn on-warn' : ''}" data-act="sujoint" data-k="${j.id}">${j.name}</button>`).join('')}</div></section>
 
-        <div class="lbl">Anything sore? <span class="lbl-sub">Tap to protect it</span></div>
-        <div class="chips">${JOINTS.map((j) => `<button class="chip ${s.joints[j.id] ? 'warn on-warn' : ''}" data-act="sujoint" data-k="${j.id}">${j.name}</button>`).join('')}</div>
+        <section class="su-step done"><div class="su-h"><span class="su-n">7</span>Daily step goal</div>
+          ${seg('stepGoal', [0, 6000, 8000, 10000], (n) => (n ? (n / 1000) + 'k' : 'Off'))}</section>
 
-        <div class="lbl">Daily step goal</div>
-        <div class="chips">${[0, 6000, 8000, 10000].map((n) => `<button class="chip ${s.stepGoal === n ? 'on' : ''}" data-act="su" data-k="stepGoal" data-v="${n}">${n ? n.toLocaleString() : 'Off'}</button>`).join('')}</div>
+        <section class="su-step ${Object.values(s.addons).some(Boolean) ? 'done' : ''}"><div class="su-h"><span class="su-n">8</span>Add-ons <span class="lbl-sub">Optional</span></div>
+          <div class="su-sub" style="margin-top:-4px">Stack a method on top of your plan. Turn it off any time.</div>
+          ${addonCards(s.addons, 'suaddon')}</section>
 
-        <button class="btn-main" data-act="sustart">Start training</button>
+        ${planCard(p, { reveal, addons: s.addons, tags: [s.minutes + ' min', s.place === 'home' ? 'Home' : 'Gym', sore.length ? 'Protecting ' + sore.join(', ') : '', s.stepGoal ? (s.stepGoal / 1000) + 'k steps' : ''] })}
+        <button class="btn-plan" style="--c1:${p.c1};--c2:${p.c2}" data-act="sustart">Start ${esc(p.name)}</button>
         <button class="btn-link" data-act="sujake">I’m Jake: load my gym setup</button>
         ${localStorage.getItem('gfj.lastErased') ? '<button class="btn-link" data-act="unerase">Undo: bring back what you erased</button>' : ''}
       </div>`;
@@ -187,6 +225,13 @@
     sheet(html);
     overlay.querySelector('.sheet').classList.add('wk-sheet');
   }
+  function addonBanner(plan) {
+    if (!plan.addon || plan.addon.id !== 'bench') return '';
+    const a = ADDONS.bench, sp = E.S.sticking && E.S.sticking.where;
+    const kind = plan.schemeName === 'Deload' ? 'Deload: easy bench, recover' : plan.addon.speed ? 'Speed day: light and explosive, 6×3' : 'Heavy day: ' + ({ Base: '4×6', Build: '4×5', Strength: '3×3' }[plan.schemeName] || '') + ' bench';
+    const wk = sp ? 'Weak point: ' + { bottom: 'off the chest', mid: 'mid-range', top: 'lockout' }[sp] : 'Log a heavy set, then tell it where the bar slowed down';
+    return `<div class="addon-banner" style="--a1:${a.c1};--a2:${a.c2}"><span class="ad-ic">${SU_IC.bench}</span><span><b>${esc(a.name)} · ${esc(kind)}</b><small>${esc(wk)}</small></span></div>`;
+  }
   function avoidNote(day) {
     const av = E.avoidedFor(day);
     if (!av.length) return '';
@@ -212,22 +257,26 @@
       <div class="top"><div>
         <div class="kicker">${nm ? esc(nm) + ', ' : ''}${fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' })}</div>
         <h1 class="day-title">${esc(day.name)}</h1>
+        ${planPill(myPlan())}
       </div><button class="lib-btn" data-act="openlib" aria-label="All exercises"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Exercises</span></button></div>
       <div class="block-box" data-act="weeksheet" role="button" tabindex="0" aria-label="Week ${plan.week + 1} of 4, ${plan.schemeName}. Change week"><div class="block-top"><span class="wk-now">Block ${plan.block + 1} · Week ${plan.week + 1} of 4<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></span><span>~${plan.estMin} min · ${plan.items.length} exercises${day.circuit ? ' · circuit' : ''}</span></div>
       ${blockBar(plan.week)}</div>
+      ${addonBanner(plan)}
       ${avoidNote(plan.day)}
       ${stepCard()}
       ${order.length > 1 ? `<div class="chips" style="margin-top:16px">${order.map((k) => `<button class="chip ${plan.day === k ? 'on' : ''}" data-act="pickday" data-k="${k}">${DAYS[k].name}</button>`).join('')}</div>` : ''}
       ${plan.items.map((it, i) => previewCard(it, i)).join('')}
       <div class="cta-dock"><button class="btn-main" data-act="start">Start workout</button></div>`;
   }
+  const ROLE = { heavy: 'Heavy', speed: 'Speed', weak: 'Weak point', size: 'Size' };
+  const roleTag = (it) => (it.addon && ROLE[it.role] ? `<span class="role-tag">${ROLE[it.role]}</span> ` : '');
   function previewCard(it, i) {
     const ex = E.exInfo(it.ex);
     const note = E.S.notes[it.ex];
     return `<div class="ex" data-i="${i}" data-key="ex-${it.ex}"><div class="ex-swipe"><button class="sw-rep" data-act="detailv" data-i="${i}" data-v="replace">⇄<span>Replace</span></button><button class="sw-skip" data-act="rmex" data-i="${i}">−<span>Skip</span></button></div><div class="ex-head">
       <button class="ex-open" data-act="detail" data-i="${i}">${thumb(it.ex)}
         <span class="ex-main"><span class="ex-name">${esc(ex.name)}</span>
-        <span class="ex-meta">${setLine(ex, it)}${it.first ? ' <span class="first">New lift: start light</span>' : ''}${it.maxed ? ' <span class="first">' + (E.machineList(ex) ? 'Machine maxed out' : 'Ready for heavier weights') + '</span>' : ''}</span></span></button>
+        <span class="ex-meta">${roleTag(it)}${setLine(ex, it)}${it.first ? ' <span class="first">New lift: start light</span>' : ''}${it.maxed ? ' <span class="first">' + (E.machineList(ex) ? 'Machine maxed out' : 'Ready for heavier weights') + '</span>' : ''}</span></span></button>
       <button class="ex-more" data-act="exmenu" data-i="${i}" aria-label="Options for ${esc(ex.name)}">⋯</button>
     </div>${note ? `<div class="ex-note"><span>📝</span><span>${esc(note)}</span></div>` : ''}</div>`;
   }
@@ -310,6 +359,15 @@
     toast(list ? 'Saved: ' + machineText(list) : 'Back to 5 lb steps');
   }
   // A warm-up can be added until you finish a working set, one per exercise.
+  // Jeremy Chest: Ryan's checklist before every bench set, and "where did it slow down?" after a heavy set
+  function benchSetup(it) {
+    return `<div class="bench-check"><div class="bc-h">${it.speed ? 'Speed day: same setup, move the bar fast' : 'Before every set'}</div>
+      <div class="bc-steps">${['Leg drive: feet back, push yourself up the bench', 'Shoulder blades down and back', 'Lats on: pull the bar apart', 'Unrack: straighten your elbows, pull it over your chest'].map((t, k) => `<button class="bc-step" onclick="this.classList.toggle('on')"><i>${k + 1}</i>${esc(t)}</button>`).join('')}</div></div>`;
+  }
+  function stickAsk() {
+    const cur = E.S.sticking && E.S.sticking.where;
+    return `<div class="stick"><div class="bc-h">Where did the bar slow down?</div><div class="seg-row">${[['bottom', 'Off chest'], ['mid', 'Middle'], ['top', 'Lockout'], ['smooth', 'Smooth']].map(([k, l]) => `<button class="${(cur || 'smooth') === k && E.S.sticking ? 'on' : ''}" data-act="stick" data-k="${k}">${l}</button>`).join('')}</div></div>`;
+  }
   const canWarm = (it) => !it.sets.some((s) => s.warm || s.done);
   function addWarm(it) {
     if (!canWarm(it)) return;
@@ -341,7 +399,7 @@
       <div class="ex-swipe"><button class="sw-rep" data-act="detailv" data-i="${i}" data-v="replace">⇄<span>Replace</span></button><button class="sw-skip" data-act="rmex" data-i="${i}">−<span>Skip</span></button></div><div class="ex-head">
         <button class="ex-open" data-act="detail" data-i="${i}">${thumb(it.ex)}
           <span class="ex-main"><span class="ex-name">${esc(ex.name)}</span>
-          <span class="ex-meta">${done ? '<span class="donechip">Done</span> ' : ''}${nDone} / ${work.length} sets</span></span></button>
+          <span class="ex-meta">${roleTag(it)}${done ? '<span class="donechip">Done</span> ' : ''}${nDone} / ${work.length} sets</span></span></button>
         <button class="ex-more" data-act="exmenu" data-i="${i}" aria-label="Options for ${esc(ex.name)}">⋯</button>
       </div>
     </div>`;
@@ -449,7 +507,9 @@
           <div class="muscle-line">${esc(muscleLine(it.ex))}</div>
           ${lib ? libSummary(it.ex) : coachLine(it)}
           ${E.S.notes[it.ex] ? `<div class="note-show">Your note: ${esc(E.S.notes[it.ex])}</div>` : ''}
+          ${!lib && it.addon === 'bench' && (it.heavy || it.speed) ? benchSetup(it) : ''}
           ${lib ? '' : setRows(it, d.i, !!E.S.current)}
+          ${!lib && E.S.current && it.addon === 'bench' && it.heavy && it.sets.some((x) => x.done && !x.warm) ? stickAsk() : ''}
           ${machineLine(ex)}
           ${!lib && E.S.current && it.left != null ? `<button class="mach" data-act="leftedit" data-i="${d.i}"><span>More sets you could do: ${it.left === 3 ? '3+' : it.left}</span><em>Change</em></button>` : ''}
           ${lib || E.S.current ? '' : '<div class="sub" style="margin-top:8px">Start the workout to check off sets.</div>'}
@@ -983,7 +1043,7 @@
     if (ui.bodyView === 'setup') { // v3.6: settings you set once live on their own page, off the Body page
       app.innerHTML = `<div class="top"><div><button class="back-link" data-act="bodyview" data-k="">‹ Body</button><h1>Setup</h1></div></div>
       <h2>Your plan</h2>
-      ${(() => { const cur = { goal: P.goal, split: P.split, minutes: S.settings.minutes, stepGoal: P.stepGoal }; const D = Object.assign({}, cur, ui.planDraft || {}); const dirty = Object.keys(D).some((k) => D[k] !== cur[k]); const ch = (k, v) => (D[k] === v ? 'on' : '') + (D[k] === v && cur[k] !== v ? ' pending' : ''); return `<div class="card plan-box ${dirty ? 'dirty' : ''}">
+      ${(() => { const cur = { goal: P.goal, split: P.split, minutes: S.settings.minutes, stepGoal: P.stepGoal }; const D = Object.assign({}, cur, ui.planDraft || {}); const dirty = Object.keys(D).some((k) => D[k] !== cur[k]); const ch = (k, v) => (D[k] === v ? 'on' : '') + (D[k] === v && cur[k] !== v ? ' pending' : ''); const pp = planFor(P.place || (S.settings.equipment.barbell ? 'gym' : 'home'), D.goal, D.split); const rv = ui.suPlanKey !== pp.key; ui.suPlanKey = pp.key; return `${planCard(pp, { reveal: rv && dirty, addons: S.addons, tags: [D.minutes + ' min', dirty ? 'Not saved yet' : ''] })}<div class="card plan-box ${dirty ? 'dirty' : ''}">
         <div class="lbl">Goal</div>
         <div class="chips">${Object.keys(GOALS).map((k) => `<button class="chip ${ch('goal', k)}" data-act="plandraft" data-k="goal" data-v="${k}">${GOALS[k].name}</button>`).join('')}</div>
         <div class="lbl">Weekly plan</div>
@@ -995,6 +1055,10 @@
         ${dirty ? `<div class="plan-save"><button class="btn-main" data-act="plansave">Save changes</button><button class="btn-link" data-act="planundo">Undo</button></div>` : ''}`; })()}
         <button class="pull-tab" data-act="methodinfo"><span class="pt-grab"></span><span class="pt-row"><span>How weights and reps are picked</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"/></svg></span></button>
       </div>
+
+      <h2>Add-ons</h2>
+      <div class="sub" style="margin:-6px 4px 10px">Stack a method on top of your plan. Off goes straight back to the normal plan.</div>
+      ${addonCards(S.addons, 'addon')}
 
       <h2>Equipment</h2>
       <div class="card">${EQUIPMENT.map((e) => `<div class="toggle"><span>${esc(e.name)}</span><button class="sw ${S.settings.equipment[e.id] ? 'on' : ''}" data-act="eq" data-k="${e.id}" role="switch" aria-checked="${!!S.settings.equipment[e.id]}" aria-label="${esc(e.name)}"></button></div>`).join('')}</div>
@@ -1018,7 +1082,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.1.3</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.2</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Setup: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</button></div>
@@ -1108,12 +1172,16 @@
       // setup
       case 'su': { const v = el.dataset.v; s[el.dataset.k] = isNaN(+v) ? v : +v; if (el.dataset.k === 'goal') s.split = v === 'tone' ? 'glute' : 'ppl'; if (el.dataset.k === 'place' && v === 'gym') s.minutes = Math.max(s.minutes, 60); renderSetup(); break; }
       case 'sudb': { const w = +el.dataset.v; s.dumbbells = s.dumbbells.includes(w) ? s.dumbbells.filter((x) => x !== w) : s.dumbbells.concat(w); renderSetup(); break; }
+      case 'suaddon': s.addons[el.dataset.k] = !s.addons[el.dataset.k]; renderSetup(); break;
+      case 'addon': { const k = el.dataset.k; E.S.addons[k] = !E.S.addons[k]; E.save(); ui.plan = null; render(); toast(ADDONS[k].name + (E.S.addons[k] ? ' added to your plan' + (E.S.current ? '. It starts next workout' : '') : ' off. Back to the normal plan')); break; }
+      case 'stick': { E.setSticking(el.dataset.k); ui.plan = null; render(); const m = { bottom: 'Next chest day adds a deep chest press for the bottom.', mid: 'Next chest day adds overhead press for the middle.', top: 'Next chest day adds lockout work for the top.', smooth: 'Smooth. No weak-point lift next time.' }; toast(m[el.dataset.k]); break; }
       case 'sujoint': s.joints[el.dataset.k] = s.joints[el.dataset.k] ? null : 'sore'; renderSetup(); break;
       case 'sustart': {
         s.name = $('#su-name').value.trim();
         if (s.place === 'home' && !s.dumbbells.length) { toast('Pick the dumbbells you have'); break; }
         const joints = {}; Object.keys(s.joints).forEach((k) => s.joints[k] && (joints[k] = 'sore'));
         E.setup(Object.assign({}, s, { joints }));
+        E.S.addons = Object.assign({}, s.addons); E.save();
         ui.setup = null; ui.plan = null; render(); window.scrollTo(0, 0);
         toast('You’re set' + (s.name ? ', ' + s.name : '') + '. First workout is ready');
         break;

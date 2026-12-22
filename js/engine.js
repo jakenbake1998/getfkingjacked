@@ -64,6 +64,7 @@
     s.custom = s.custom || {};
     s.machines = s.machines || {};
     s.weights = s.weights || [];
+    s.addons = s.addons || {}; // v4.2: plan add-ons, e.g. { bench: true } = Jeremy Chest
     if (s.rotIdx === undefined) s.rotIdx = null;
     // v4.1: rests used to grow when you rested long. One time only, bring those back to the normal rest.
     if (!s.restCapped) {
@@ -275,7 +276,7 @@
   function sessionsFor(id) {
     const out = [];
     for (const h of S.history) {
-      for (const en of h.entries) if (en.ex === id) out.push({ date: h.date, sets: en.sets.filter((s) => s.done && !s.warm && s.r > 0) }); // a 0-rep set (a miss, a mis-tap) says nothing about what you can lift
+      for (const en of h.entries) if (en.ex === id && !en.speed) out.push({ date: h.date, sets: en.sets.filter((s) => s.done && !s.warm && s.r > 0) }); // a 0-rep set (a miss, a mis-tap) says nothing about what you can lift
     }
     return out.filter((s) => s.sets.length);
   }
@@ -290,7 +291,7 @@
   // "how many more sets could you do" answer (0 = nothing left ... 3 = 3 or more).
   function lastEntry(id) {
     for (let k = S.history.length - 1; k >= 0; k--) {
-      const en = S.history[k].entries.find((e) => e.ex === id);
+      const en = S.history[k].entries.find((e) => e.ex === id && !e.speed); // a light speed day says nothing about the heavy weight
       if (en) return en;
     }
     return null;
@@ -443,6 +444,59 @@
     return c[block % c.length];
   }
 
+  // ---------- v4.2 add-on: Jeremy Chest (Ryan's 400-lb bench method, from Jeremy Ethier's video) ----------
+  // On chest day: 1) heavy bench (low reps, by block week) or, if you went heavy in the last 5 days, a light
+  // explosive speed day; 2) a weak-point lift for where your bench slows down; 3) size work at high reps.
+  // Follows the 4-week block (Base, Build, Strength, Deload) and your joint rules. Off = the normal plan.
+  const BENCH_WEEK = { Base: [4, 6, 2], Build: [4, 5, 2], Strength: [3, 3, 1], Deload: [2, 5, 4] };
+  const WEAK = { bottom: ['db_bench', 'cable_press', 'pushup'], mid: ['bb_ohp', 'landmine_press', 'db_shoulder_press', 'kb_press'], top: ['close_grip_bench', 'bar_pushdown', 'rope_pushdown'] };
+  function lastBenchDay() {
+    for (let k = S.history.length - 1; k >= 0; k--) { const en = S.history[k].entries.find((e) => e.addon === 'bench' && (e.heavy || e.speed)); if (en) return { date: S.history[k].date, speed: !!en.speed }; }
+    return null;
+  }
+  function benchAddon(dayType, date, scheme) {
+    if (!S.addons || !S.addons.bench || !['push', 'upper'].includes(dayType)) return null;
+    const slots = DAYS[dayType].slots;
+    const mainSlot = slots.findIndex((x) => x.label === 'Main press' || x.label === 'Press');
+    const bench = ['bb_bench', 'db_bench'].map((id) => EX[id]).find((e) => e && allowed(e));
+    if (mainSlot < 0 || !bench) return null;
+    const deload = scheme.name === 'Deload';
+    const lb = lastBenchDay();
+    const speed = !deload && !!lb && !lb.speed && (new Date(date) - new Date(lb.date)) < 5 * 864e5;
+    const H = BENCH_WEEK[scheme.name] || BENCH_WEEK.Base;
+    const hs = Object.assign({}, scheme, { sets: H[0], reps: Object.assign({}, scheme.reps, { big: H[1] }), rir: H[2], restAdd: (scheme.restAdd || 0) + 60 });
+    const main = makeItem(bench, hs, mainSlot, dayType);
+    Object.assign(main, { addon: 'bench', role: speed ? 'speed' : 'heavy' });
+    if (speed) {
+      const w = roundW(main.sets[0].w * 0.6, bench);
+      main.sets = Array.from({ length: 6 }, () => ({ w, r: 3, tr: 3, done: false }));
+      main.rest = 60; main.speed = true;
+    } else main.heavy = true;
+    const ov = { [mainSlot]: main };
+    const size = (ids, reps, label) => {
+      const i = slots.findIndex((x) => x.label === label);
+      const e = ids.map((id) => EX[id]).find((x) => x && allowed(x) && x.id !== bench.id);
+      if (i < 0 || !e) return;
+      const sc = Object.assign({}, scheme, { sets: deload ? 2 : 3, reps: { big: reps, mid: reps, iso: reps, core: scheme.reps.core }, rir: deload ? 4 : 1 });
+      ov[i] = Object.assign(makeItem(e, sc, i, dayType), { addon: 'bench', role: 'size' });
+    };
+    size(['db_incline', 'cable_press'], 12, 'Incline');
+    size(['cable_fly', 'low_high_fly', 'db_fly'], 15, 'Chest fly');
+    let weak = null, weakSlot = -1;
+    const sp = S.sticking && S.sticking.where;
+    if (sp && WEAK[sp]) {
+      const e = WEAK[sp].map((id) => EX[id]).find((x) => x && allowed(x) && !Object.values(ov).some((it) => it.ex === x.id));
+      if (e) {
+        const sc = Object.assign({}, scheme, { sets: deload ? 2 : 3, reps: { big: 8, mid: 8, iso: 12, core: scheme.reps.core }, rir: deload ? 4 : 2 });
+        weak = Object.assign(makeItem(e, sc, -1, dayType), { addon: 'bench', role: 'weak', weak: sp });
+        if (sp === 'mid') weakSlot = slots.findIndex((x) => x.label === 'Shoulder press' || x.label === 'Shoulders'); // overhead press stands in for the usual shoulder lift
+        if (sp === 'top') weakSlot = slots.findIndex((x) => x.label === 'Triceps'); // close-grip / pushdown stands in for triceps
+      }
+    }
+    return { ov, weak, weakSlot, mainSlot, speed };
+  }
+  function setSticking(where) { S.sticking = { where: where === 'smooth' ? null : where, date: new Date().toISOString() }; save(); }
+
   function generate(dayType, date) {
     date = date || new Date();
     const { block, week, scheme } = blockInfo(date);
@@ -452,6 +506,9 @@
     const used = [];
     let total = 0;
     const coreIdx = day.slots.findIndex((s) => s.core);
+    const M = benchAddon(dayType, date, scheme);
+    if (M) Object.values(M.ov).forEach((it) => used.push(it.ex));
+    if (M && M.weak) used.push(M.weak.ex);
     let coreItem = null;
     if (coreIdx >= 0) {
       const ce = pickFor(dayType, coreIdx, block, used);
@@ -464,14 +521,19 @@
     total += WORK + 60; // the warm-up set added when the workout starts
     day.slots.forEach((slot, i) => {
       if (slot.core) return;
-      const ex = pickFor(dayType, i, block, used);
-      if (!ex) return;
-      const it = makeItem(ex, scheme, i, dayType);
+      if (M && M.weak && M.weakSlot === i) return; // the weak-point lift takes this slot
+      let it = M && M.ov[i];
+      if (!it) {
+        const ex = pickFor(dayType, i, block, used);
+        if (!ex) return;
+        it = makeItem(ex, scheme, i, dayType);
+        used.push(ex.id);
+      }
       const t = estSeconds(it);
-      if (items.length >= 3 && total + t + coreTime > budget + 120) return;
+      if (!it.addon && items.length >= 3 && total + t + coreTime > budget + 120) return;
       items.push(it);
-      used.push(ex.id);
       total += t;
+      if (M && M.weak && it === M.ov[M.mainSlot]) { items.push(M.weak); total += estSeconds(M.weak); }
     });
     if (coreItem && total + coreTime <= budget + 240) { items.push(coreItem); total += coreTime; }
     // Time left over (light weeks, few slots): add a set to the main lifts, first ones first.
@@ -480,7 +542,7 @@
       while (added && total < budget - 240) {
         added = false;
         for (const it of items) {
-          if (EX[it.ex].kind === 'core' || it.sets.length >= 5) continue;
+          if (EX[it.ex].kind === 'core' || it.sets.length >= 5 || it.addon) continue;
           const one = it.sets.length ? setSeconds(it) : 0;
           if (total + one > budget) continue;
           it.sets.push(Object.assign({}, it.sets[it.sets.length - 1]));
@@ -490,7 +552,7 @@
         }
       }
     }
-    return { day: dayType, block, week, schemeName: scheme.name, items, estMin: Math.round(total / 60) };
+    return { day: dayType, block, week, schemeName: scheme.name, items, estMin: Math.round(total / 60), addon: M ? { id: 'bench', speed: M.speed } : null };
   }
 
   // What the joint rules are keeping out of this day (for the "avoiding" note).
@@ -554,7 +616,15 @@
     S.current.items = (plan.items || []).map((it) => Object.assign({}, it, { sets: it.sets.map((x) => Object.assign({}, x)) }));
     const its = S.current.items;
     const wIt = its.find((it) => EX[it.ex] && EX[it.ex].unit === 'lb' && EX[it.ex].kind === 'big') || its.find((it) => EX[it.ex] && EX[it.ex].unit === 'lb');
-    if (wIt && !wIt.sets.some((x) => x.warm)) {
+    const bIt = its.find((it) => it.addon === 'bench' && (it.heavy || it.speed));
+    if (bIt && !bIt.sets.some((x) => x.warm) && bIt.sets[0] && bIt.sets[0].w > 0) {
+      // Ryan's ramp: empty bar for 10, then fewer reps as you near today's top weight. Warm-ups are technique practice.
+      const ex = EX[bIt.ex], top = bIt.sets[0].w, bar = ex.eq.includes('barbell') ? 45 : 0;
+      const steps = bIt.speed ? [[0.6, 5]] : S.current.schemeName === 'Deload' ? [[0.6, 5]] : [[0.5, 8], [0.7, 5], [0.85, 2]];
+      const ramp = bar && top > bar + 5 ? [{ w: bar, r: 10 }] : [];
+      steps.forEach(([f, r]) => { const w = roundW(top * f, ex); if (w > (ramp.length ? ramp[ramp.length - 1].w : 0) + 4 && w < top - 4) ramp.push({ w, r }); });
+      bIt.sets.unshift(...ramp.map((x) => ({ w: x.w, r: x.r, tr: x.r, warm: true, done: false })));
+    } else if (wIt && !wIt.sets.some((x) => x.warm)) {
       const ex = EX[wIt.ex], w0 = wIt.sets[0] || { w: 0 };
       if (w0.w > 0) wIt.sets.unshift({ w: roundW(w0.w * 0.5, ex), r: 10, tr: 10, warm: true, done: false });
     }
@@ -567,6 +637,7 @@
       .map((it) => {
         const en = { ex: it.ex, planned: it.sets.filter((s) => !s.warm).length, sets: it.sets.filter((s) => s.done).map((s) => ({ w: s.w, r: s.r, tr: s.tr, done: true, warm: s.warm || undefined })) };
         if (it.left != null) en.left = it.left;
+        if (it.addon) { en.addon = it.addon; if (it.heavy) en.heavy = true; if (it.speed) en.speed = true; }
         return en;
       })
       .filter((e) => e.sets.some((s) => !s.warm)); // only a warm-up done isn't a session: it would halve next time's weight
@@ -1057,7 +1128,7 @@
     get S() { return S; },
     setup, goal, schemeFor, order, itemFor, restFor, ownedDumbbells, canMachine, machineList, setMachine,
     save, EX, exInfo, e1rm, roundW, nudgeW, blockInfo, timeCheck, trimOptions, trimSets, setWeek, nextWeekStart, nextDayType, blockedBy, allowed, generate, avoidedFor,
-    swapItem, swapOptions, swapTo, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
+    setSticking, lastBenchDay, swapItem, swapOptions, swapTo, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
     strengthSeries, liftSeries, setsByGroup, weekStart, liftsTrained, GROUPS, WEEKLY_TARGET, sessionsFor, bestE1rm,
     exportJSON, importJSON, importFitbod: importHistory, importHistory, exportCSV, rackList, recovery, logWeight, bodyweight, standings, strengthScores, exportForClaude, LEVELS, localKey, summaryForClaude, banActive, reset() { localStorage.removeItem(KEY); S = null; },
   };

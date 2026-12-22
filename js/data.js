@@ -328,10 +328,10 @@ Object.assign(window.DAYS, {
 
 // Workout splits to pick in setup. order = the rotation.
 window.SPLITS = {
-  ppl: { name: 'Chest & triceps, back & biceps, legs', order: ['push', 'pull', 'legs'] },
-  ul: { name: 'Upper body, lower body', order: ['upper', 'lower'] },
-  full: { name: 'Full body every time', order: ['full'] },
-  glute: { name: 'Glutes & legs focus', order: ['glutes', 'upper_core', 'glutes', 'circuit'] },
+  ppl: { name: 'Chest & triceps, back & biceps, legs', order: ['push', 'pull', 'legs'], why: 'Best for 4–6 days a week. Each muscle gets its own day.' },
+  ul: { name: 'Upper body, lower body', order: ['upper', 'lower'], why: 'Best for 4 days a week.' },
+  full: { name: 'Full body, 2–3 days a week', order: ['full'], why: 'Every workout hits your whole body, so a missed day never skips a muscle. Best if you only train 2–3 days a week.' },
+  glute: { name: 'Glutes & legs focus', order: ['glutes', 'upper_core', 'glutes', 'circuit'], why: 'Glutes twice per rotation, plus an upper body day and a circuit.' },
 };
 
 // Goals change reps and rest. tone = more reps, short rests.
@@ -407,3 +407,42 @@ window.EXERCISES.push(
   };
   Object.keys(SIDE).forEach((k) => SIDE[k].forEach((id) => { const e = window.EXERCISES.find((x) => x.id === id); if (e) e.side = k; }));
 })();
+
+// ---------- v4.2: named plans. Place x goal x weekly split = 16 plans, each with its own name, line, colors and motion ----------
+// Strength plans burn (flame); tone plans move (speed lines). Length, sore joints and steps tune a plan but don't rename it.
+window.PLANS = {
+  gym_strength_ppl:    { name: 'Iron Trinity',      line: 'Push, pull, legs. Heavy, one day each.',          c1: '#ffb020', c2: '#ff3b1f' },
+  gym_strength_ul:     { name: 'Steel Split',       line: 'Upper, lower. Heavy and often.',                   c1: '#ffcf3a', c2: '#e2471b' },
+  gym_strength_full:   { name: 'Full Forge',        line: 'Every big lift, every session.',                   c1: '#ffd84d', c2: '#ff6a1a' },
+  gym_strength_glute:  { name: 'Glute Furnace',     line: 'Heavy hips and legs, upper day to balance.',       c1: '#ff9a5c', c2: '#e0245e' },
+  gym_tone_ppl:        { name: 'Razor Rotation',    line: 'Push, pull, legs at a fast pace.',                 c1: '#3fe0ff', c2: '#5b5bff' },
+  gym_tone_ul:         { name: 'Lean Machine',      line: 'Upper, lower. Short rests, high reps.',            c1: '#3ff0b5', c2: '#1a8bff' },
+  gym_tone_full:       { name: 'Full Throttle',     line: 'Whole body, quick and sweaty.',                    c1: '#ffe14d', c2: '#ff4fb8' },
+  gym_tone_glute:      { name: 'Sculpt Engine',     line: 'Glutes and legs, lean and shaped.',                c1: '#ff7ad9', c2: '#8a5bff' },
+  home_strength_ppl:   { name: 'Garage Grinder',    line: 'Dumbbell push, pull, legs. As heavy as you own.',  c1: '#ffa040', c2: '#c8321c' },
+  home_strength_ul:    { name: 'Home Iron',         line: 'Upper, lower, with the weights you have.',         c1: '#f0b84a', c2: '#c2461d' },
+  home_strength_full:  { name: 'Homegrown Hulk',    line: 'Full-body strength from your living room.',        c1: '#ffe066', c2: '#e2571b' },
+  home_strength_glute: { name: 'Iron Peach',        line: 'Glute strength at home, slow and heavy.',          c1: '#ffa07a', c2: '#d6336c' },
+  home_tone_ppl:       { name: 'Living Room Shred', line: 'Push, pull, legs, fast, at home.',                 c1: '#4fd8ff', c2: '#3a6bff' },
+  home_tone_ul:        { name: 'Couch to Cut',      line: 'Upper, lower. Quick sessions at home.',            c1: '#5ff0d0', c2: '#2a8bff' },
+  home_tone_full:      { name: 'Full Send',         line: 'Whole body, short rests, no gym needed.',          c1: '#fff06a', c2: '#ff5fa0' },
+  home_tone_glute:     { name: 'Peach Sculpt',      line: 'Glutes and legs, toned at home.',                  c1: '#ff8ad9', c2: '#9a6bff' },
+};
+window.planFor = (place, goal, split) => {
+  const key = (place === 'home' ? 'home' : 'gym') + '_' + (goal === 'tone' ? 'tone' : 'strength') + '_' + (SPLITS[split] ? split : 'ppl');
+  return Object.assign({ key, fx: goal === 'tone' ? 'speed' : 'flame', n: Object.keys(window.PLANS).indexOf(key) + 1 }, window.PLANS[key]);
+};
+
+// ---------- v4.2: plan add-ons. Pick any on top of your plan; they show on your plan card. ----------
+window.ADDONS = {
+  bench: {
+    name: 'Jeremy Chest', by: 'Ryan’s 400-lb bench method, from Jeremy Ethier', day: 'Chest day', c1: '#ffffff', c2: '#ff3b1f',
+    does: [
+      'Heavy barbell bench first. Base 4×6, Build 4×5, Strength 3×3, then an easy Deload.',
+      'Went heavy in the last 5 days? That chest day is a light, explosive speed day (6×3) instead.',
+      'Warm-up ramp: empty bar for 10, then fewer reps as the weight climbs to your top set.',
+      'Tell it where the bar slows down. Next chest day adds a lift for that spot.',
+      'Size work after: incline press for 12s, flyes for 15s.',
+    ],
+  },
+};
