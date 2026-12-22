@@ -67,7 +67,7 @@ window.EXERCISES = [
   { id: 'oh_cable_ext', name: 'Overhead cable extension', group: 'Triceps', eq: ['cable'], kind: 'iso', unit: 'lb', start: 25, stress: { elbow: 2 }, fitbod: ['Cable Overhead Tricep Extension', 'Overhead Cable Tricep Extension'] },
   { id: 'close_grip_bench', name: 'Close-grip bench press', group: 'Triceps', eq: ['barbell', 'bench'], kind: 'big', unit: 'lb', start: 95, stress: { elbow: 2, wrist: 1 }, fitbod: ['Close Grip Bench Press'] },
   { id: 'skullcrusher', name: 'Dumbbell skullcrusher', group: 'Triceps', eq: ['dumbbell', 'bench'], kind: 'iso', unit: 'lb', start: 15, stress: { elbow: 2 }, fitbod: ['Dumbbell Skullcrusher', 'Skullcrusher', 'Barbell Skullcrusher'] },
-  { id: 'dip', name: 'Dip', group: 'Triceps', eq: ['pullup'], kind: 'big', unit: 'bw', start: 7, stress: { elbow: 2, shoulder: 2 }, fitbod: ['Dip', 'Tricep Dip', 'Bench Dip'] },
+  { id: 'dip', name: 'Dip', group: 'Triceps', eq: ['dip'], kind: 'big', unit: 'bw', start: 7, stress: { elbow: 2, shoulder: 2 }, fitbod: ['Dip', 'Tricep Dip', 'Bench Dip'] },
 
   // ---------- Legs: hinge / glutes / hamstrings ----------
   { id: 'db_rdl', name: 'Dumbbell Romanian deadlift', group: 'Hamstrings', eq: ['dumbbell'], kind: 'big', unit: 'lb', start: 50, stress: { lowback: 1 }, fitbod: ['Dumbbell Romanian Deadlift'] },
@@ -183,14 +183,27 @@ window.JOINT_TIPS = {
 };
 
 window.EQUIPMENT = [
-  { id: 'dumbbell', name: 'Dumbbells' },
-  { id: 'barbell', name: 'Barbell, rack and plates' },
-  { id: 'kettlebell', name: 'Kettlebells' },
-  { id: 'cable', name: 'Cable machine (rope, bar, handles, ankle strap)' },
-  { id: 'bench', name: 'Bench' },
-  { id: 'pullup', name: 'Pull-up bar' },
-  { id: 'abwheel', name: 'Ab wheel' },
+  // v4.3: grouped, each with its own icon (ICONS.eq in app.js). The first 7 are the originals.
+  { id: 'dumbbell', name: 'Dumbbells', grp: 'Free weights' },
+  { id: 'kettlebell', name: 'Kettlebells', grp: 'Free weights' },
+  { id: 'medball', name: 'Medicine ball', grp: 'Free weights' },
+  { id: 'barbell', name: 'Barbell & rack', grp: 'Bars & racks' },
+  { id: 'ezbar', name: 'EZ curl bar', grp: 'Bars & racks' },
+  { id: 'trapbar', name: 'Trap bar', grp: 'Bars & racks' },
+  { id: 'smith', name: 'Smith machine', grp: 'Bars & racks' },
+  { id: 'bench', name: 'Bench', grp: 'Bars & racks' },
+  { id: 'cable', name: 'Cable machine', grp: 'Machines' },
+  { id: 'legpress', name: 'Leg press', grp: 'Machines' },
+  { id: 'legmachine', name: 'Leg extension & curl', grp: 'Machines' },
+  { id: 'chestmachine', name: 'Chest press & pec deck', grp: 'Machines' },
+  { id: 'pullup', name: 'Pull-up bar', grp: 'Bodyweight & extras' },
+  { id: 'dip', name: 'Dip station', grp: 'Bodyweight & extras' },
+  { id: 'trx', name: 'Suspension straps', grp: 'Bodyweight & extras' },
+  { id: 'band', name: 'Resistance bands', grp: 'Bodyweight & extras' },
+  { id: 'box', name: 'Plyo box', grp: 'Bodyweight & extras' },
+  { id: 'abwheel', name: 'Ab wheel', grp: 'Bodyweight & extras' },
 ];
+window.EQUIPMENT_V1 = ['dumbbell', 'barbell', 'kettlebell', 'cable', 'bench', 'pullup', 'abwheel'];
 
 window.KETTLEBELLS = [10, 15, 18, 20, 25, 26, 30, 35, 40, 44, 45, 50, 53, 55, 60, 62, 70, 80];
 
@@ -436,7 +449,7 @@ window.planFor = (place, goal, split) => {
 // ---------- v4.2: plan add-ons. Pick any on top of your plan; they show on your plan card. ----------
 window.ADDONS = {
   bench: {
-    name: 'Jeremy Chest', by: 'Ryan’s 400-lb bench method, from Jeremy Ethier', day: 'Chest day', c1: '#ffffff', c2: '#ff3b1f',
+    name: 'Jeremy Chest', by: 'Ryan’s 400-lb bench method, from Jeremy Ethier', day: 'Your pressing day (push, upper or full body)', c1: '#ffffff', c2: '#ff3b1f',
     does: [
       'Heavy barbell bench first. Base 4×6, Build 4×5, Strength 3×3, then an easy Deload.',
       'Went heavy in the last 5 days? That chest day is a light, explosive speed day (6×3) instead.',
@@ -446,3 +459,44 @@ window.ADDONS = {
     ],
   },
 };
+
+// ---------- v4.3: lifts for the new equipment (animations in poses.js) ----------
+window.EXERCISES.push(
+  { id: 'fb_loopbandstandingchestpress', name: 'Band chest press', group: 'Chest', eq: ['band'], kind: 'mid', unit: 'bw', start: 12, stress: { shoulder: 1 }, fitbod: ['Loop Band Standing Chest Press'] },
+  { id: 'band_pull_apart', name: 'Band pull-apart', group: 'Shoulders', eq: ['band'], kind: 'iso', unit: 'bw', start: 15, stress: {}, fitbod: ['Band Pull Apart'] },
+  { id: 'band_curl', name: 'Band curl', group: 'Biceps', eq: ['band'], kind: 'iso', unit: 'bw', start: 15, stress: { elbow: 1 }, fitbod: ['Banded Curl', 'Band Bicep Curl'] },
+  { id: 'band_pushdown', name: 'Band pushdown', group: 'Triceps', eq: ['band'], kind: 'iso', unit: 'bw', start: 15, stress: { elbow: 1 }, fitbod: ['Band Tricep Pushdown'] },
+  { id: 'band_row', name: 'Seated band row', group: 'Back', eq: ['band'], kind: 'mid', unit: 'bw', start: 15, stress: {}, fitbod: ['Seated Band Row', 'Band Row'] },
+  { id: 'ez_curl', name: 'EZ bar curl', group: 'Biceps', eq: ['ezbar'], kind: 'iso', unit: 'lb', start: 45, stress: { elbow: 1 }, fitbod: ['EZ-Bar Curl', 'EZ Bar Curl'] },
+  { id: 'ez_skull', name: 'EZ bar skullcrusher', group: 'Triceps', eq: ['ezbar', 'bench'], kind: 'iso', unit: 'lb', start: 40, stress: { elbow: 2 }, fitbod: ['EZ-Bar Skullcrusher', 'EZ Bar Skullcrusher'] },
+  { id: 'trap_dl', name: 'Trap bar deadlift', group: 'Glutes', eq: ['trapbar'], kind: 'big', unit: 'lb', start: 135, stress: { lowback: 1, knee: 1 }, fitbod: ['Trap Bar Deadlift', 'Hex Bar Deadlift'] },
+  { id: 'smith_squat', name: 'Smith machine squat', group: 'Quads', eq: ['smith'], kind: 'big', unit: 'lb', start: 95, stress: { knee: 2, lowback: 1 }, fitbod: ['Smith Machine Squat'] },
+  { id: 'smith_bench', name: 'Smith machine bench press', group: 'Chest', eq: ['smith', 'bench'], kind: 'big', unit: 'lb', start: 95, stress: { shoulder: 1, elbow: 1 }, fitbod: ['Smith Machine Bench Press'] },
+  { id: 'smith_incline', name: 'Smith machine incline press', group: 'Chest', eq: ['smith', 'bench'], kind: 'big', unit: 'lb', start: 85, stress: { shoulder: 1, elbow: 1 }, fitbod: ['Smith Machine Incline Bench Press'] },
+  { id: 'leg_press', name: 'Leg press', group: 'Quads', eq: ['legpress'], kind: 'big', unit: 'lb', start: 180, stress: { knee: 1 }, fitbod: ['Leg Press', 'Machine Leg Press'] },
+  { id: 'leg_ext', name: 'Leg extension', group: 'Quads', eq: ['legmachine'], kind: 'iso', unit: 'lb', start: 50, stress: { knee: 2 }, fitbod: ['Leg Extension', 'Machine Leg Extension'] },
+  { id: 'seated_leg_curl', name: 'Seated leg curl', group: 'Hamstrings', eq: ['legmachine'], kind: 'iso', unit: 'lb', start: 50, stress: { knee: 1 }, fitbod: ['Seated Leg Curl', 'Machine Leg Curl', 'Leg Curl'] },
+  { id: 'machine_chest_press', name: 'Machine chest press', group: 'Chest', eq: ['chestmachine'], kind: 'big', unit: 'lb', start: 70, stress: { shoulder: 1 }, fitbod: ['Machine Chest Press', 'Chest Press'] },
+  { id: 'pec_deck', name: 'Pec deck fly', group: 'Chest', eq: ['chestmachine'], kind: 'iso', unit: 'lb', start: 50, stress: { shoulder: 1 }, fitbod: ['Pec Deck', 'Machine Fly', 'Butterfly'] },
+  { id: 'captains_knee_raise', name: 'Captain’s chair knee raise', group: 'Core', eq: ['dip'], kind: 'core', unit: 'bw', start: 12, stress: {}, fitbod: ['Captain’s Chair Knee Raise', "Captain's Chair Leg Raise", 'Vertical Knee Raise'] },
+  { id: 'fb_boxjump', name: 'Box jump', group: 'Cardio', eq: ['box'], kind: 'core', unit: 'bw', start: 8, stress: { knee: 2 }, fitbod: ['Box Jump'] },
+  { id: 'mb_slam', name: 'Medicine ball slam', group: 'Cardio', eq: ['medball'], kind: 'core', unit: 'bw', start: 12, stress: { lowback: 1, shoulder: 1 }, fitbod: ['Medicine Ball Slam', 'Ball Slam'] },
+  { id: 'mb_russian_twist', name: 'Medicine ball Russian twist', group: 'Core', eq: ['medball'], kind: 'core', unit: 'bw', start: 20, stress: { lowback: 1 }, fitbod: ['Medicine Ball Russian Twist'] },
+  { id: 'wall_ball', name: 'Wall ball', group: 'Quads', eq: ['medball'], kind: 'mid', unit: 'bw', start: 12, stress: { knee: 1, shoulder: 1 }, fitbod: ['Wall Ball'] },
+  { id: 'fb_trxrow', name: 'Suspension row', group: 'Back', eq: ['trx'], kind: 'mid', unit: 'bw', start: 12, stress: {}, fitbod: ['TRX Row', 'Suspension Row'] },
+);
+// Where the new lifts can come up. Appended last, so plans without that equipment don't change at all.
+(() => {
+  const ADD = {
+    push: { 'Main press': ['smith_bench', 'machine_chest_press'], Incline: ['smith_incline', 'fb_loopbandstandingchestpress'], 'Chest fly': ['pec_deck'], Triceps: ['band_pushdown'], 'Triceps 2': ['ez_skull'], Core: ['captains_knee_raise', 'mb_russian_twist'] },
+    pull: { 'Row 2': ['fb_trxrow', 'band_row'], 'Rear delts': ['band_pull_apart'], Biceps: ['ez_curl'], 'Biceps 2': ['band_curl'], Core: ['captains_knee_raise'] },
+    legs: { Hinge: ['trap_dl'], Quads: ['leg_press', 'smith_squat', 'leg_ext'], 'Single leg': ['seated_leg_curl'], Core: ['mb_russian_twist'] },
+    upper: { Press: ['smith_bench', 'machine_chest_press', 'fb_loopbandstandingchestpress'], Row: ['fb_trxrow', 'band_row'], Biceps: ['ez_curl', 'band_curl'], Triceps: ['band_pushdown'] },
+    lower: { Hinge: ['trap_dl'], Squat: ['leg_press', 'smith_squat'], Hamstrings: ['seated_leg_curl'] },
+    full: { Squat: ['leg_press'], Press: ['machine_chest_press'], Row: ['fb_trxrow', 'band_row'], Core: ['mb_russian_twist'] },
+    glutes: { Hinge: ['trap_dl'], Squat: ['leg_press'] },
+    upper_core: { Press: ['machine_chest_press', 'fb_loopbandstandingchestpress'], Row: ['fb_trxrow', 'band_row'], 'Back delts': ['band_pull_apart'], Arms: ['band_curl'] },
+    circuit: { 'Squat press': ['wall_ball'], Cardio: ['fb_boxjump', 'mb_slam'], Row: ['fb_trxrow', 'band_row'], Core: ['mb_russian_twist'] },
+  };
+  for (const d in ADD) for (const lbl in ADD[d]) { const sl = DAYS[d] && DAYS[d].slots.find((x) => x.label === lbl); if (sl) ADD[d][lbl].forEach((id) => { if (!sl.ex.includes(id)) sl.ex.push(id); }); }
+})();

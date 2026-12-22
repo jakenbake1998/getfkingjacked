@@ -133,7 +133,7 @@
     return `<div class="addons">${Object.keys(ADDONS).map((k) => { const a = ADDONS[k]; const sel = !!(on && on[k]); return `<button class="addon ${sel ? 'on' : ''}" data-act="${act}" data-k="${k}" aria-pressed="${sel}" style="--a1:${a.c1};--a2:${a.c2}">
       <span class="ad-top"><span class="ad-ic">${SU_IC[k] || SU_IC.plus}</span><span class="ad-t"><b>${esc(a.name)}</b><small>${esc(a.by)}</small></span><span class="ad-sw"><i></i></span></span>
       <span class="ad-day">${esc(a.day)}</span>
-      <span class="ad-does">${a.does.map((x) => `<span>${esc(x)}</span>`).join('')}</span></button>`; }).join('')}</div>`;
+      <span class="ad-does">${a.does.map((x) => `<span>${esc(x)}</span>`).join('')}</span>${sel && act === 'addon' && E.addonBlocked(k) ? `<span class="ad-warn">${esc(E.addonBlocked(k))}</span>` : ''}</button>`; }).join('')}</div>`;
   }
   function planCard(p, o = {}) {
     const fx = p.fx === 'flame'
@@ -151,7 +151,7 @@
   const myPlan = () => { const P = E.S.profile; return planFor(P.place || (E.S.settings.equipment.barbell ? 'gym' : 'home'), P.goal, P.split); };
 
   function renderSetup() {
-    const s = ui.setup || (ui.setup = { name: '', place: 'home', goal: 'tone', split: 'glute', minutes: 40, dumbbells: [5, 12], joints: {}, stepGoal: 8000, addons: {} });
+    const s = ui.setup || (ui.setup = { name: '', place: 'home', goal: 'tone', split: 'glute', minutes: 40, dumbbells: [5, 12], joints: {}, stepGoal: 8000, addons: {}, eq: eqDefault('home') });
     const tile = (key, val, ic, label, sub, cls) => `<button class="tile ${cls || ''} ${s[key] === val ? 'on' : ''}" data-act="su" data-k="${key}" data-v="${val}" aria-pressed="${s[key] === val}"><span class="tile-ic">${ic}</span><b>${label}</b><small>${sub}</small><span class="tile-check"></span></button>`;
     const seg = (key, vals, fmt) => `<div class="seg-row">${vals.map((v) => `<button class="${s[key] === v ? 'on' : ''}" data-act="su" data-k="${key}" data-v="${v}">${fmt(v)}</button>`).join('')}</div>`;
     const p = planFor(s.place, s.goal, s.split);
@@ -166,7 +166,9 @@
 
         <section class="su-step done"><div class="su-h"><span class="su-n">2</span>Where do you train?</div>
           <div class="tiles two">${tile('place', 'home', SU_IC.home, 'At home', 'Dumbbells and bodyweight')}${tile('place', 'gym', SU_IC.gym, 'At a gym', 'Racks, cables, machines')}</div>
-          ${s.place === 'home' ? `<div class="su-sub">Which dumbbells do you have? Tap each pair (lb)</div>${dbGrid(s.dumbbells, 'sudb')}` : ''}</section>
+          <div class="su-sub">${s.place === 'gym' ? 'Here’s what most gyms have. Tap off anything yours doesn’t, or tap on what it does.' : 'What do you have at home? Tap everything you own.'}</div>
+          ${eqGrid(s.eq, 'sueq')}
+          ${s.place === 'home' && s.eq.dumbbell ? `<div class="su-sub">Which dumbbells do you have? Tap each pair (lb)</div>${dbGrid(s.dumbbells, 'sudb')}` : ''}</section>
 
         <section class="su-step done"><div class="su-h"><span class="su-n">3</span>What’s the goal?</div>
           <div class="tiles two">${tile('goal', 'strength', SU_IC.flame, 'Get stronger', 'Heavier weights, longer rests', 'g-strength')}${tile('goal', 'tone', SU_IC.bolt, 'Tone and lean out', 'More reps, short rests', 'g-tone')}</div></section>
@@ -269,7 +271,7 @@
       <div class="cta-dock"><button class="btn-main" data-act="start">Start workout</button></div>`;
   }
   const ROLE = { heavy: 'Heavy', speed: 'Speed', weak: 'Weak point', size: 'Size' };
-  const roleTag = (it) => (it.addon && ROLE[it.role] ? `<span class="role-tag">${ROLE[it.role]}</span> ` : '');
+  const roleTag = (it) => (it.addon && ROLE[it.role] ? `<span class="role-tag">${it.deload ? 'Easy' : ROLE[it.role]}</span> ` : '');
   function previewCard(it, i) {
     const ex = E.exInfo(it.ex);
     const note = E.S.notes[it.ex];
@@ -337,7 +339,7 @@
   }
   function machineSheet(id) {
     const ex = E.exInfo(id), L = E.machineList(ex), sc = machineScopes(ex);
-    const list = L || stackList(10, 10, 200);
+    const list = L || (ex.eq.includes('legpress') ? stackList(50, 10, 600) : stackList(10, 10, 200)); // leg presses are plate-loaded and go much heavier
     const gaps = {}; list.slice(1).forEach((w, k) => { const g = +(w - list[k]).toFixed(1); gaps[g] = (gaps[g] || 0) + 1; });
     const step = Object.keys(gaps).sort((a, b) => gaps[b] - gaps[a])[0] || 10;
     ui.mach = { id, scope: sc.some((x) => x.k === 'pd') ? 'pd' : 'one' };
@@ -1032,6 +1034,34 @@
           ${open ? ms.map((m) => { const v = sc.now.muscles[m]; return `<button class="sm-row" data-act="scoremus" data-k="${m}"><span class="sm-name">${m}</span>${scoreSpark(sc.weeks.map((w) => (w && w.muscles[m] != null ? w.muscles[m] : null)))}<span class="sm-val">${v == null ? '—' : v}</span>${v == null ? '<span class="tb flat">–</span>' : trendBadge(sc.trend.muscles[m])}<span class="sm-go">›</span></button>`; }).join('') : ''}</div>`; }).join('')}`;
   }
 
+  // v4.3: the equipment picker (Setup page and first-run setup share it)
+  const GYM_DEFAULT = ['dumbbell', 'kettlebell', 'barbell', 'ezbar', 'smith', 'bench', 'cable', 'legpress', 'legmachine', 'chestmachine', 'pullup', 'dip', 'abwheel'];
+  const eqDefault = (place) => Object.fromEntries(EQUIPMENT.map((e) => [e.id, place === 'gym' ? GYM_DEFAULT.includes(e.id) : e.id === 'dumbbell']));
+  function eqGrid(on, act) {
+    return `<div class="eq-bar"><span>${EQUIPMENT.filter((e) => on[e.id]).length} of ${EQUIPMENT.length} picked</span><button data-act="${act}all" data-k="1">Select all</button><button data-act="${act}all" data-k="0">Clear</button></div>
+      ${[...new Set(EQUIPMENT.map((e) => e.grp))].map((g) => `<div class="eq-grp">${esc(g)}</div><div class="eq-grid">${EQUIPMENT.filter((e) => e.grp === g).map((e) => { const sel = !!on[e.id]; const n = EXERCISES.filter((x) => x.eq.includes(e.id)).length; return `<button class="eq-tile ${sel ? 'on' : ''}" data-act="${act}" data-k="${e.id}" aria-pressed="${sel}"><span class="eq-ic">${EQ_IC[e.id] || ''}</span><b>${esc(e.name)}</b><small>${n} lift${n === 1 ? '' : 's'}</small><span class="tile-check"></span></button>`; }).join('')}</div>`).join('')}`;
+  }
+  // v4.3: equipment icons (48×48 line drawings, they light up when picked)
+  const EQ_IC = ((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, `<svg viewBox="0 0 48 48" aria-hidden="true">${v}</svg>`])))({
+    dumbbell: '<rect x="8" y="14" width="7" height="20" rx="2"/><rect x="33" y="14" width="7" height="20" rx="2"/><rect x="3" y="18" width="5" height="12" rx="1.5"/><rect x="40" y="18" width="5" height="12" rx="1.5"/><path d="M15 24h18"/>',
+    kettlebell: '<path d="M16 21c-1-10 17-10 16 0"/><circle cx="24" cy="31" r="11"/><path d="M19 36h10"/>',
+    medball: '<circle cx="24" cy="24" r="17"/><path d="M7 24h34M24 7c-9 9-9 25 0 34M24 7c9 9 9 25 0 34"/>',
+    barbell: '<path d="M10 5v38M38 5v38M5 43h10M33 43h10M3 17h42"/><rect x="5" y="11" width="4" height="12" rx="1"/><rect x="39" y="11" width="4" height="12" rx="1"/><path d="M10 13h3v4M38 13h-3v4"/>',
+    ezbar: '<path d="M2 24h8l4-5 5 10 5-10 5 10 5-10 4 5h8"/><rect x="6" y="15" width="5" height="18" rx="1.5"/><rect x="37" y="15" width="5" height="18" rx="1.5"/>',
+    trapbar: '<path d="M24 9l15 8v14l-15 8-15-8V17z"/><path d="M17 20v8M31 20v8M2 24h7M39 24h7"/>',
+    smith: '<path d="M10 4v40M38 4v40M5 44h38M4 21h40"/><rect x="7" y="17" width="6" height="8" rx="1.5"/><rect x="35" y="17" width="6" height="8" rx="1.5"/>',
+    bench: '<rect x="5" y="18" width="38" height="7" rx="2.5"/><path d="M12 25v14M36 25v14M7 39h10M31 39h10"/>',
+    cable: '<rect x="6" y="4" width="10" height="40" rx="2"/><circle cx="11" cy="9" r="2.5"/><path d="M13 9l20 18"/><path d="M30 27h8l-2 6h-4z"/><path d="M9 30h4M9 34h4M9 38h4"/>',
+    legpress: '<path d="M8 42l26-30"/><path d="M29 6l12 10"/><path d="M6 32l8 10h10"/><rect x="40" y="34" width="5" height="10" rx="1"/><path d="M34 12l9 7"/>',
+    legmachine: '<path d="M12 6v26h16M12 32v12M28 32v12"/><path d="M28 32l11 6"/><circle cx="40" cy="39" r="3.5"/><path d="M8 44h24"/>',
+    chestmachine: '<path d="M14 6v30M14 26h12v12M10 44h20M14 36v8"/><path d="M14 14h22M36 9v10M14 20h18"/>',
+    pullup: '<path d="M6 6v36M42 6v36M6 12h36"/><path d="M18 12v6M30 12v6"/>',
+    dip: '<path d="M4 18h16M28 18h16M12 18v26M36 18v26M8 44h8M32 44h8"/><path d="M12 30h24"/>',
+    trx: '<circle cx="24" cy="6" r="2.5"/><path d="M24 8.5v6M24 14.5l-9 22M24 14.5l9 22"/><path d="M11 37h8M29 37h8"/>',
+    band: '<ellipse cx="24" cy="17" rx="17" ry="7"/><ellipse cx="24" cy="31" rx="13" ry="6"/>',
+    box: '<path d="M8 17l16-8 16 8v19l-16 8-16-8z"/><path d="M8 17l16 8 16-8M24 25v19"/>',
+    abwheel: '<circle cx="24" cy="27" r="12"/><circle cx="24" cy="27" r="3"/><path d="M3 27h9M36 27h9"/>',
+  });
   function renderBody() {
     const S = E.S;
     const P = S.profile;
@@ -1061,7 +1091,7 @@
       ${addonCards(S.addons, 'addon')}
 
       <h2>Equipment</h2>
-      <div class="card">${EQUIPMENT.map((e) => `<div class="toggle"><span>${esc(e.name)}</span><button class="sw ${S.settings.equipment[e.id] ? 'on' : ''}" data-act="eq" data-k="${e.id}" role="switch" aria-checked="${!!S.settings.equipment[e.id]}" aria-label="${esc(e.name)}"></button></div>`).join('')}</div>
+      ${eqGrid(S.settings.equipment, 'eq')}
       ${S.settings.equipment.dumbbell ? (() => { const pairs = S.settings.dbMode === 'pairs' || (S.settings.dumbbells && S.settings.dumbbells.length); const max = S.settings.rackMax || 100; return `<div class="lbl" style="margin:16px 4px 8px">Dumbbells</div>
       <div class="seg seg2"><button class="${pairs ? '' : 'on'}" data-act="dbmode" data-k="rack">Gym rack</button><button class="${pairs ? 'on' : ''}" data-act="dbmode" data-k="pairs">Only certain pairs</button></div>
       ${pairs ? `<div class="card"><div class="sub" style="margin-bottom:10px">Tap each pair you own (lb). Weights only go up through these.</div>${dbGrid(S.settings.dumbbells || [], 'dbown')}</div>`
@@ -1082,7 +1112,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.2</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.3</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Setup: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</button></div>
@@ -1170,7 +1200,7 @@
     const s = ui.setup;
     switch (act) {
       // setup
-      case 'su': { const v = el.dataset.v; s[el.dataset.k] = isNaN(+v) ? v : +v; if (el.dataset.k === 'goal') s.split = v === 'tone' ? 'glute' : 'ppl'; if (el.dataset.k === 'place' && v === 'gym') s.minutes = Math.max(s.minutes, 60); renderSetup(); break; }
+      case 'su': { const v = el.dataset.v; s[el.dataset.k] = isNaN(+v) ? v : +v; if (el.dataset.k === 'goal') s.split = v === 'tone' ? 'glute' : 'ppl'; if (el.dataset.k === 'place' && v === 'gym') s.minutes = Math.max(s.minutes, 60); if (el.dataset.k === 'place') s.eq = eqDefault(v); renderSetup(); break; }
       case 'sudb': { const w = +el.dataset.v; s.dumbbells = s.dumbbells.includes(w) ? s.dumbbells.filter((x) => x !== w) : s.dumbbells.concat(w); renderSetup(); break; }
       case 'suaddon': s.addons[el.dataset.k] = !s.addons[el.dataset.k]; renderSetup(); break;
       case 'addon': { const k = el.dataset.k; E.S.addons[k] = !E.S.addons[k]; E.save(); ui.plan = null; render(); toast(ADDONS[k].name + (E.S.addons[k] ? ' added to your plan' + (E.S.current ? '. It starts next workout' : '') : ' off. Back to the normal plan')); break; }
@@ -1178,9 +1208,9 @@
       case 'sujoint': s.joints[el.dataset.k] = s.joints[el.dataset.k] ? null : 'sore'; renderSetup(); break;
       case 'sustart': {
         s.name = $('#su-name').value.trim();
-        if (s.place === 'home' && !s.dumbbells.length) { toast('Pick the dumbbells you have'); break; }
+        if (s.place === 'home' && s.eq.dumbbell && !s.dumbbells.length) { toast('Pick the dumbbells you have'); break; }
         const joints = {}; Object.keys(s.joints).forEach((k) => s.joints[k] && (joints[k] = 'sore'));
-        E.setup(Object.assign({}, s, { joints }));
+        E.setup(Object.assign({}, s, { joints, equipment: s.eq }));
         E.S.addons = Object.assign({}, s.addons); E.save();
         ui.setup = null; ui.plan = null; render(); window.scrollTo(0, 0);
         toast('You’re set' + (s.name ? ', ' + s.name : '') + '. First workout is ready');
@@ -1361,6 +1391,9 @@
       case 'unban': E.unban(el.dataset.id); afterPlanChange(); render(); break;
       case 'mins': E.S.settings.minutes = +el.dataset.k; E.save(); afterPlanChange(); render(); break;
       case 'prof': { const v = el.dataset.v; E.S.profile[el.dataset.k] = isNaN(+v) ? v : +v; if (el.dataset.k === 'split') { E.S.rotIdx = 0; ui.planDay = null; } E.save(); afterPlanChange(); render(); break; }
+      case 'sueq': ui.setup.eq[el.dataset.k] = !ui.setup.eq[el.dataset.k]; renderSetup(); break;
+      case 'sueqall': EQUIPMENT.forEach((e) => (ui.setup.eq[e.id] = el.dataset.k === '1')); renderSetup(); break;
+      case 'eqall': { const on = el.dataset.k === '1'; if (!on && !confirm('Clear all equipment? You’ll get bodyweight lifts only until you pick some again.')) break; EQUIPMENT.forEach((e) => (E.S.settings.equipment[e.id] = on)); E.save(); afterPlanChange(); render(); break; }
       case 'eq': E.S.settings.equipment[el.dataset.k] = !E.S.settings.equipment[el.dataset.k]; E.save(); afterPlanChange(); render(); break;
       case 'dbown': { const w = +el.dataset.v; const cur = E.S.settings.dumbbells || []; const nx = cur.includes(w) ? cur.filter((x) => x !== w) : cur.concat(w).sort((a, b) => a - b); E.S.settings.dumbbells = nx; E.S.settings.dbMode = 'pairs'; E.save(); afterPlanChange(); render(); break; }
       case 'dbrack': E.S.settings.dumbbells = null; E.save(); afterPlanChange(); render(); break;

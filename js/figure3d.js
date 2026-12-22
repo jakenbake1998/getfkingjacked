@@ -462,7 +462,7 @@
     if (GRIP[id]) return GRIP[id];
     const h = def.hold;
     if (h === 'bar' || h === 'cbar' || h === 'backbar' || h === 'wheel' || def.pullbar) return 'over';
-    if (h === 'db' || h === 'db1' || h === 'kb' || h === 'kb1' || h === 'goblet' || h === 'kbmid' || h === 'handle' || h === 'rope' || h === 'landmine' || h === 'hipdb' || h === 'hipbar') return 'neutral';
+    if (h === 'db' || h === 'db1' || h === 'kb' || h === 'kb1' || h === 'goblet' || h === 'kbmid' || h === 'ball' || h === 'handle' || h === 'rope' || h === 'landmine' || h === 'hipdb' || h === 'hipbar') return 'neutral';
     return 'open';
   }
   // A hand built in its own frame: Y = along the fingers, X = out of the palm, Z = across the palm (thumb side +Z).
@@ -783,6 +783,21 @@
       for (const z of [-46, 46]) box(5, FLOOR - y + 6, 5, x, (y + FLOOR) / 2 - 3, z, iron);
     }
     if (def.dips) { const y = def.dips.y, x = A.J.mid.x; for (const z of [-26, 26]) { const b = cyl(2, 60, steel); b.rotation.z = Math.PI / 2; b.position.set(x + 8, -y, z); scene.add(b); box(4, FLOOR - y, 4, x - 18, (y + FLOOR) / 2, z, iron); box(4, FLOOR - y, 4, x + 34, (y + FLOOR) / 2, z, iron); } }
+    if (def.machine) { // v4.3: a real machine instead of a plain bench: back pad, weight stack, plus the moving part
+      const m = def.machine, hip = A.J.hip, seatTop = def.bench ? def.bench.top : 152;
+      const stackX = m === 'legpress' ? hip.x - 58 : hip.x - 40;
+      box(16, FLOOR - 46, 22, stackX, (46 + FLOOR) / 2, 0, iron); // weight stack tower
+      box(10, 30, 18, stackX, 60, 0, new T.MeshStandardMaterial({ color: 0x5a636c, roughness: 0.6, metalness: 0.4 })); // the plates
+      box(34, 5, 24, stackX + 10, 46, 0, iron); // top beam
+      if (m !== 'legpress') box(7, 64, 30, hip.x - 16, seatTop - 30, 0, pad); // upright back pad
+      if (m === 'legext') { props.roller = cyl(3.6, 34, pad, 18); props.roller.rotation.x = Math.PI / 2; scene.add(props.roller); const ax = A.J.knee0; box(5, 5, 40, ax.x + 2, ax.y + 3, 0, iron); }
+      if (m === 'chest' || m === 'pecdeck') for (const z of [-34, 34]) box(4, FLOOR - (A.J.sho.y - 6), 4, hip.x - 6, (A.J.sho.y - 6 + FLOOR) / 2, z, iron); // side uprights the arms swing on
+      if (m === 'legpress') { // sled plate at the feet, riding on two rails
+        props.plate = new T.Mesh(new T.BoxGeometry(4, 36, 40), iron); scene.add(props.plate);
+        const a0 = A.J.ankle0, b0 = B.J.ankle0, d = nrm(sub(b0, a0));
+        for (const z of [-24, 24]) { const r = cyl(1.6, len3(sub(b0, a0)) + 40, steel, 10); place(r, add(add(a0, d, -10), v3(0, 14, z)), add(add(b0, d, 30), v3(0, 14, z))); scene.add(r); }
+      }
+    }
     if (def.mat) { const m = new T.Mesh(new T.BoxGeometry(def.mat[1] - def.mat[0], 1.2, 46), new T.MeshStandardMaterial({ color: 0x2c3a42, roughness: 0.9 })); m.position.set((def.mat[0] + def.mat[1]) / 2, -FLOOR + 0.6, 0); scene.add(m); }
     // handles: hands together share one handle; hands apart get one each (both, if the arms move as a pair)
     const symArms = ['a', 'b'].every((k) => !def[k] || ((!def[k].ua || def[k].ua[0] === def[k].ua[1]) && (!def[k].abd || def[k].abd[0] === def[k].abd[1])));
@@ -811,6 +826,7 @@
     else if (h === 'kb1') props.hold = [kettlebell(), null];
     else if (h === 'goblet') props.mid = dumbbell(true);
     else if (h === 'kbmid') props.mid = kettlebell();
+    else if (h === 'ball') { props.mid = new T.Mesh(new T.SphereGeometry(8.5, 28, 20), new T.MeshStandardMaterial({ color: 0x8a2f24, roughness: 0.85 })); scene.add(props.mid); } // medicine ball
     else if (h === 'bar') props.mid = barbell(112, 17);
     else if (h === 'cbar') props.mid = barbell(36, 0.01);
     else if (h === 'backbar') props.back = barbell(112, 17);
@@ -999,6 +1015,8 @@
     if (props.hipbar) props.hipbar.position.copy(W3(add(J.hip, F.torso, 13)));
     if (props.hipdb) props.hipdb.position.copy(W3(add(J.hip, F.torso, 14)));
     if (props.handle) props.handle.position.copy(W3(J.mid));
+    if (props.roller) { const lx = def.machine === 'legext'; props.roller.position.copy(W3(v3((J.ankle0.x + J.ankle1.x) / 2 + (lx ? 3 : -3), (J.ankle0.y + J.ankle1.y) / 2 + (lx ? -1 : 1), 0))); } // shin pad: in front for extensions, behind for curls
+    if (props.plate) { const am = v3((J.ankle0.x + J.ankle1.x) / 2, (J.ankle0.y + J.ankle1.y) / 2, 0), d = nrm(sub(am, J.hip)), c = add(am, d, 5); props.plate.position.copy(W3(c)); props.plate.rotation.z = Math.atan2(-d.y, d.x); }
     if (props.land) { const piv = v3(def.landPivot ? def.landPivot[0] : 20, FLOOR - 2, 0); const tip = add(J.hand0, nrm(sub(J.hand0, J.elb0)), 2); place(props.land, piv, tip); props.land.scale.set(1, len3(sub(tip, piv)), 1); const d = nrm(sub(tip, piv)); props.landPlate.position.copy(W3(add(piv, d, 10))); place(props.landPlate, add(piv, d, 8), add(piv, d, 12)); props.landPlate.position.copy(W3(add(piv, d, 10))); }
     const seg = (o, a, b) => { place(o, a, b); o.scale.set(1, Math.max(0.01, len3(sub(b, a))), 1); };
     let knot = null;
@@ -1009,8 +1027,13 @@
       [J.hand0, J.hand1].forEach((hd, i) => { const end = add(hd, nrm(sub(hd, knot)), 4); seg(R.strands[i], knot, end); R.ends[i].position.copy(W3(end)); });
     }
     if (props.band) { // loop band: from one hand, around the upper back, to the other
+      if (def.band === 'hands') { // held straight between the hands (pull-apart)
+        const m0 = { x: J.hand0.x * 2 / 3 + J.hand1.x / 3, y: J.hand0.y * 2 / 3 + J.hand1.y / 3, z: J.hand0.z * 2 / 3 + J.hand1.z / 3 }, m1 = { x: J.hand0.x / 3 + J.hand1.x * 2 / 3, y: J.hand0.y / 3 + J.hand1.y * 2 / 3, z: J.hand0.z / 3 + J.hand1.z * 2 / 3 };
+        seg(props.band[0], J.hand0, m0); seg(props.band[1], m0, m1); seg(props.band[2], m1, J.hand1);
+      } else {
       const b0 = add(add(J.sho0, F.torso, -9), tdir, -4), b1 = add(add(J.sho1, F.torso, -9), tdir, -4);
       seg(props.band[0], J.hand0, b0); seg(props.band[1], b0, b1); seg(props.band[2], b1, J.hand1);
+      }
     }
     if (props.cable) {
       const c = def.cable, A = v3(c[0], c[1], c[2] || 0);

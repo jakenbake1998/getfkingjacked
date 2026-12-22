@@ -395,4 +395,44 @@
   Object.keys(FIT).forEach((id) => { if (D[id]) D[id] = Object.assign({}, D[id], { mocap: FIT[id][0], mocapFit: FIT[id][2] || true, mocapInv: !!FIT[id][1], mocapEnds: !/^(lunge|step)$/.test(FIT[id][0]), mocapPin: id === 'split_squat', mocapHands: /^(db_rdl_row|fb_deadlift|pull_through)$/.test(id) }); });
   if (D.walking_lunge) D.walking_lunge = Object.assign({}, D.walking_lunge, { root: 'ankle1', at: [70, 180], ground: ['ankle0', 'ankle1'] }); // the back foot stays put, the front one steps out
   if (D.step_up) D.step_up = Object.assign({}, D.step_up, { b: Object.assign({}, D.step_up.b, { th: [0, 0], sh: [0, 0] }) }); // both feet finish on the box
+
+  // ---------------- v4.3: new equipment ----------------
+  const SEAT = { root: 'hip', at: [96, 140], bench: { x0: 60, x1: 120, top: 152 } };
+  // machines: seated, back upright, hands on the seat handles
+  add('leg_ext', Object.assign({}, SEAT, { machine: 'legext', cam: [0.2, 0.2, 0.96], target: { quadriceps: 1 },
+    a: { t: -6, ua: [-14, -14], fa: [20, 20], th: [88, 88], sh: [6, 6] },
+    b: { t: -6, ua: [-14, -14], fa: [20, 20], th: [86, 86], sh: [84, 84] } }));
+  add('seated_leg_curl', Object.assign({}, SEAT, { machine: 'legext', cam: [0.2, 0.2, 0.96], target: { hamstrings: 1, calves: 2 },
+    a: { t: -6, ua: [-14, -14], fa: [20, 20], th: [86, 86], sh: [84, 84] },
+    b: { t: -6, ua: [-14, -14], fa: [20, 20], th: [88, 88], sh: [-34, -34] } }));
+  add('machine_chest_press', Object.assign({}, SEAT, { machine: 'chest', hold: 'handle', handsZ: 22, cam: [0.4, 0.15, 0.9], target: { chest: 1, triceps: 2, shoulders: 2 },
+    a: { t: -4, ua: [-24, -24], fa: [88, 88], abd: [36, 36], th: [86, 86], sh: [6, 6] },
+    b: { t: -4, ua: [84, 84], fa: [88, 88], abd: [8, 8], th: [86, 86], sh: [6, 6] } }));
+  add('pec_deck', Object.assign({}, SEAT, { machine: 'pecdeck', hold: 'handle', handsZ: null, cam: FRONTCAM, target: { chest: 1, shoulders: 2 },
+    a: { t: -4, ua: [86, 86], fa: [96, 96], abd: [76, 76], fabd: [70, 70], th: [86, 86], sh: [6, 6] },
+    b: { t: -4, ua: [86, 86], fa: [92, 92], abd: [14, 14], fabd: [6, 6], th: [86, 86], sh: [6, 6] } }));
+  // leg press: reclined in the seat, knees come toward the chest, press the platform away
+  add('leg_press', { machine: 'legpress', root: 'hip', at: [104, 140], incline: { x: 100, angle: 40, seat: 152 }, cam: [0.25, 0.2, 0.95], target: { quadriceps: 1, glutes: 1, hamstrings: 2 },
+    a: { t: -52, hd: 26, ua: [-10, -10], fa: [40, 40], th: [150, 150], sh: [60, 60] },
+    b: { t: -52, hd: 26, ua: [-10, -10], fa: [40, 40], th: [116, 116], sh: [108, 108] } });
+  // bands: arms straight out in front, pull the band apart to a T
+  add('band_pull_apart', standing({ band: 'hands', cam: FRONTCAM, target: { shoulders: 1, traps: 2, 'middle back': 2 },
+    a: { ua: [88, 88], fa: [88, 88], abd: [4, 4] }, b: { ua: [88, 88], fa: [88, 88], abd: [78, 78], fabd: [78, 78] } }));
+  copy('band_curl', 'db_curl', { hold: null });
+  copy('band_pushdown', 'rope_pushdown', { hold: null, cable: null });
+  copy('band_row', 'seated_cable_row', { hold: null, cable: null });
+  copy('ez_curl', 'bb_curl', { hold: 'cbar', handsZ: 12 }); // slim bar, no big plates
+  copy('ez_skull', 'skullcrusher', { hold: 'cbar', handsZ: 9 });
+  copy('trap_dl', 'fb_deadlift', { handsZ: 24, a: { t: 44, th: [70, 70], sh: [-30, -30] } }); // hips lower, chest taller than a straight-bar pull
+  copy('smith_squat', 'back_squat', {});
+  copy('smith_bench', 'bb_bench', {});
+  copy('smith_incline', 'fb_barbellinclinebenchpress', {});
+  // captain's chair: held up on the dip bars, knees come up to the chest
+  add('captains_knee_raise', Object.assign({}, D.dip, { target: { abdominals: 1, obliques: 2 }, a: Object.assign({}, D.dip.a), b: Object.assign({}, D.dip.a, { th: [100, 96], sh: [6, 4] }) }));
+  copy('mb_russian_twist', 'russian_twist', { hold: 'ball', handsZ: 9 });
+  copy('wall_ball', 'db_thruster', { hold: 'ball', handsZ: 9 });
+  // med ball slam: ball overhead on the toes, then hinge and throw it down hard
+  add('mb_slam', standing({ hold: 'ball', handsZ: 9, target: { abdominals: 1, shoulders: 2, lats: 2 },
+    a: { t: -6, ua: [174, 174], fa: [176, 176], th: [0, 0], sh: [0, 0], heel: 6 },
+    b: { t: 56, hd: -16, ua: [30, 30], fa: [24, 24], th: [62, 62], sh: [-24, -24] } }));
 })();

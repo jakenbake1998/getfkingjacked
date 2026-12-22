@@ -8,7 +8,7 @@
   // Jake's setup (gym, his joints, his Fitbod history). Anyone else starts clean.
   function jakeState() {
     const eq = {};
-    EQUIPMENT.forEach((e) => (eq[e.id] = true));
+    EQUIPMENT.forEach((e) => (eq[e.id] = EQUIPMENT_V1.includes(e.id) || e.id === 'dip')); // Jake's gym: the original 7 (dips were on the pull-up station), no machines
     return {
       version: 1,
       profile: { name: 'Jake', place: 'gym', split: 'ppl', goal: 'strength', stepGoal: 0 },
@@ -39,7 +39,7 @@
   // opts: { name, place: 'gym'|'home', split, goal, minutes, dumbbells: [5,12], joints: {knee:'sore'}, stepGoal }
   function newState(o) {
     const eq = {};
-    EQUIPMENT.forEach((e) => (eq[e.id] = o.place === 'gym' ? true : e.id === 'dumbbell'));
+    EQUIPMENT.forEach((e) => (eq[e.id] = o.equipment ? !!o.equipment[e.id] : o.place === 'gym' ? true : e.id === 'dumbbell')); // v4.3: setup now asks
     const joints = {};
     JOINTS.forEach((j) => (joints[j.id] = (o.joints && o.joints[j.id]) || 'ok'));
     const today = new Date();
@@ -65,6 +65,8 @@
     s.machines = s.machines || {};
     s.weights = s.weights || [];
     s.addons = s.addons || {}; // v4.2: plan add-ons, e.g. { bench: true } = Jeremy Chest
+    // v4.3: new equipment starts off for existing phones. Dips used to need only the pull-up bar.
+    EQUIPMENT.forEach((e) => { if (s.settings.equipment[e.id] === undefined) s.settings.equipment[e.id] = e.id === 'dip' ? !!s.settings.equipment.pullup : false; });
     if (s.rotIdx === undefined) s.rotIdx = null;
     // v4.1: rests used to grow when you rested long. One time only, bring those back to the normal rest.
     if (!s.restCapped) {
@@ -124,7 +126,7 @@
     return w * (1 + r / 30);
   }
   function primaryEq(ex) {
-    for (const k of ['barbell', 'kettlebell', 'cable', 'dumbbell']) if (ex.eq.includes(k)) return k;
+    for (const k of ['barbell', 'trapbar', 'smith', 'ezbar', 'kettlebell', 'cable', 'legpress', 'legmachine', 'chestmachine', 'dumbbell']) if (ex.eq.includes(k)) return k;
     return 'dumbbell';
   }
   // A gym dumbbell rack: 2.5 lb steps up to 25, then 5 lb steps up to the heaviest pair.
@@ -139,7 +141,7 @@
   }
   // Cable stacks and machines: the weights this one really has, set by you. Null = not set, so 5 lb steps with no limit.
   function canMachine(ex) {
-    return ex.unit === 'lb' && (ex.eq.includes('cable') || !ex.eq.length);
+    return ex.unit === 'lb' && (['cable', 'legpress', 'legmachine', 'chestmachine'].some((k) => ex.eq.includes(k)) || !ex.eq.length);
   }
   function machineList(ex) {
     const L = canMachine(ex) && S.machines && S.machines[ex.id];
@@ -169,7 +171,8 @@
     }
     const step = 5;
     let r = Math.round(w / step) * step;
-    if (t === 'barbell') r = Math.max(45, r);
+    const BAR = { barbell: 45, trapbar: 45, smith: 20, ezbar: 20 }; // empty bar is the lightest it goes
+    if (BAR[t]) r = Math.max(BAR[t], r);
     return Math.max(step, r);
   }
   function stepFor(w, ex) {
@@ -195,7 +198,7 @@
       return L[Math.min(L.length - 1, Math.max(0, i + dir))];
     }
     const step = dir > 0 ? stepFor(w, ex) : stepFor(Math.max(0, w - 0.01), ex);
-    return Math.max(0, +(w + dir * step).toFixed(1));
+    return Math.max({ barbell: 45, trapbar: 45, smith: 20, ezbar: 20 }[primaryEq(ex)] || 0, +(w + dir * step).toFixed(1)); // never below the empty bar
   }
 
   // ---------- program position ----------
@@ -449,20 +452,28 @@
   // explosive speed day; 2) a weak-point lift for where your bench slows down; 3) size work at high reps.
   // Follows the 4-week block (Base, Build, Strength, Deload) and your joint rules. Off = the normal plan.
   const BENCH_WEEK = { Base: [4, 6, 2], Build: [4, 5, 2], Strength: [3, 3, 1], Deload: [2, 5, 4] };
-  const WEAK = { bottom: ['db_bench', 'cable_press', 'pushup'], mid: ['bb_ohp', 'landmine_press', 'db_shoulder_press', 'kb_press'], top: ['close_grip_bench', 'bar_pushdown', 'rope_pushdown'] };
+  const WEAK = { bottom: ['db_bench', 'cable_press', 'machine_chest_press', 'pushup'], mid: ['bb_ohp', 'landmine_press', 'db_shoulder_press', 'kb_press'], top: ['close_grip_bench', 'bar_pushdown', 'rope_pushdown', 'band_pushdown'] };
   function lastBenchDay() {
     for (let k = S.history.length - 1; k >= 0; k--) { const en = S.history[k].entries.find((e) => e.addon === 'bench' && (e.heavy || e.speed)); if (en) return { date: S.history[k].date, speed: !!en.speed }; }
     return null;
   }
+  // Why an add-on can't run right now ('' = it can). Shown on its card so it never sits there doing nothing.
+  function addonBlocked(k) {
+    if (k !== 'bench') return '';
+    if (!['bb_bench', 'smith_bench', 'db_bench'].some((id) => EX[id] && allowed(EX[id]))) return 'Not running: it needs a bench plus a barbell, Smith machine or dumbbells (Equipment below), and a shoulder and elbow that are OK to press.';
+    return '';
+  }
   function benchAddon(dayType, date, scheme) {
-    if (!S.addons || !S.addons.bench || !['push', 'upper'].includes(dayType)) return null;
+    if (!S.addons || !S.addons.bench || !['push', 'upper', 'upper_core', 'full'].includes(dayType)) return null;
     const slots = DAYS[dayType].slots;
     const mainSlot = slots.findIndex((x) => x.label === 'Main press' || x.label === 'Press');
-    const bench = ['bb_bench', 'db_bench'].map((id) => EX[id]).find((e) => e && allowed(e));
+    const bench = ['bb_bench', 'smith_bench', 'db_bench'].map((id) => EX[id]).find((e) => e && allowed(e));
     if (mainSlot < 0 || !bench) return null;
     const deload = scheme.name === 'Deload';
-    const lb = lastBenchDay();
-    const speed = !deload && !!lb && !lb.speed && (new Date(date) - new Date(lb.date)) < 5 * 864e5;
+    // heavy at most once every 5 days: a full-body week (Mon/Wed/Fri) is heavy, speed, speed
+    let lastHeavy = null;
+    for (let k = S.history.length - 1; k >= 0 && !lastHeavy; k--) if (S.history[k].entries.some((e) => e.addon === 'bench' && e.heavy)) lastHeavy = S.history[k].date;
+    const speed = !deload && !!lastHeavy && (new Date(date) - new Date(lastHeavy)) < 5 * 864e5;
     const H = BENCH_WEEK[scheme.name] || BENCH_WEEK.Base;
     const hs = Object.assign({}, scheme, { sets: H[0], reps: Object.assign({}, scheme.reps, { big: H[1] }), rir: H[2], restAdd: (scheme.restAdd || 0) + 60 });
     const main = makeItem(bench, hs, mainSlot, dayType);
@@ -471,7 +482,7 @@
       const w = roundW(main.sets[0].w * 0.6, bench);
       main.sets = Array.from({ length: 6 }, () => ({ w, r: 3, tr: 3, done: false }));
       main.rest = 60; main.speed = true;
-    } else main.heavy = true;
+    } else { main.heavy = true; if (deload) main.deload = true; } // a deload bench is easy: it doesn't count as the week's heavy day
     const ov = { [mainSlot]: main };
     const size = (ids, reps, label) => {
       const i = slots.findIndex((x) => x.label === label);
@@ -480,8 +491,8 @@
       const sc = Object.assign({}, scheme, { sets: deload ? 2 : 3, reps: { big: reps, mid: reps, iso: reps, core: scheme.reps.core }, rir: deload ? 4 : 1 });
       ov[i] = Object.assign(makeItem(e, sc, i, dayType), { addon: 'bench', role: 'size' });
     };
-    size(['db_incline', 'cable_press'], 12, 'Incline');
-    size(['cable_fly', 'low_high_fly', 'db_fly'], 15, 'Chest fly');
+    size(['db_incline', 'smith_incline', 'machine_chest_press', 'cable_press'], 12, 'Incline');
+    size(['cable_fly', 'low_high_fly', 'db_fly', 'pec_deck'], 15, 'Chest fly');
     let weak = null, weakSlot = -1;
     const sp = S.sticking && S.sticking.where;
     if (sp && WEAK[sp]) {
@@ -619,7 +630,7 @@
     const bIt = its.find((it) => it.addon === 'bench' && (it.heavy || it.speed));
     if (bIt && !bIt.sets.some((x) => x.warm) && bIt.sets[0] && bIt.sets[0].w > 0) {
       // Ryan's ramp: empty bar for 10, then fewer reps as you near today's top weight. Warm-ups are technique practice.
-      const ex = EX[bIt.ex], top = bIt.sets[0].w, bar = ex.eq.includes('barbell') ? 45 : 0;
+      const ex = EX[bIt.ex], top = bIt.sets[0].w, bar = ex.eq.includes('barbell') ? 45 : ex.eq.includes('smith') ? 20 : 0;
       const steps = bIt.speed ? [[0.6, 5]] : S.current.schemeName === 'Deload' ? [[0.6, 5]] : [[0.5, 8], [0.7, 5], [0.85, 2]];
       const ramp = bar && top > bar + 5 ? [{ w: bar, r: 10 }] : [];
       steps.forEach(([f, r]) => { const w = roundW(top * f, ex); if (w > (ramp.length ? ramp[ramp.length - 1].w : 0) + 4 && w < top - 4) ramp.push({ w, r }); });
@@ -637,7 +648,7 @@
       .map((it) => {
         const en = { ex: it.ex, planned: it.sets.filter((s) => !s.warm).length, sets: it.sets.filter((s) => s.done).map((s) => ({ w: s.w, r: s.r, tr: s.tr, done: true, warm: s.warm || undefined })) };
         if (it.left != null) en.left = it.left;
-        if (it.addon) { en.addon = it.addon; if (it.heavy) en.heavy = true; if (it.speed) en.speed = true; }
+        if (it.addon) { en.addon = it.addon; if (it.heavy && !it.deload) en.heavy = true; if (it.speed) en.speed = true; }
         return en;
       })
       .filter((e) => e.sets.some((s) => !s.warm)); // only a warm-up done isn't a session: it would halve next time's weight
@@ -1009,12 +1020,12 @@
   // Dumbbell lifts are converted to a barbell-equivalent (two dumbbells ≈ 80% of the barbell lift).
   const LEVELS = ['Beginner', 'Novice', 'Intermediate', 'Advanced', 'Elite'];
   const STANDARDS = {
-    bench: { name: 'Bench press', m: [0.5, 0.75, 1.0, 1.5, 2.0], f: [0.25, 0.5, 0.75, 1.0, 1.5], lifts: { bb_bench: 1, db_bench: 2 / 0.8, close_grip_bench: 1.1, bb_floor_press: 1.1, db_floor_press: 2 / 0.75, db_incline: 2 / 0.7, db_squeeze_press: 2 / 0.7, fb_barbellinclinebenchpress: 1.2 } },
+    bench: { name: 'Bench press', m: [0.5, 0.75, 1.0, 1.5, 2.0], f: [0.25, 0.5, 0.75, 1.0, 1.5], lifts: { bb_bench: 1, smith_bench: 1.05, db_bench: 2 / 0.8, close_grip_bench: 1.1, bb_floor_press: 1.1, db_floor_press: 2 / 0.75, db_incline: 2 / 0.7, db_squeeze_press: 2 / 0.7, fb_barbellinclinebenchpress: 1.2 } },
     press: { name: 'Overhead press', m: [0.35, 0.55, 0.75, 1.0, 1.4], f: [0.2, 0.35, 0.5, 0.75, 1.0], lifts: { bb_ohp: 1, db_shoulder_press: 2 / 0.8, standing_db_press: 2 / 0.8, fb_arnolddumbbellpress: 2 / 0.75, standing_arnold: 2 / 0.75, sa_db_press: 2 / 0.8, landmine_press: 1.6 } },
-    squat: { name: 'Squat', m: [0.75, 1.25, 1.5, 2.25, 2.75], f: [0.5, 0.75, 1.25, 1.5, 2.0], lifts: { back_squat: 1, fb_frontsquat: 1.2, goblet_squat: 1.9, box_goblet_squat: 1.9, db_goblet_squat: 1.9, db_squat: 2 / 0.75, split_squat: 2 / 0.6 } },
-    deadlift: { name: 'Deadlift', m: [1.0, 1.5, 2.0, 2.5, 3.0], f: [0.5, 1.0, 1.25, 1.75, 2.5], lifts: { fb_deadlift: 1, fb_sumodeadlift: 1, bb_rdl: 1.25, stiff_leg_dl: 1.3, db_rdl: 2 / 0.8 * 1.25, kb_deadlift: 1.6, db_sldl: 2 / 0.8 * 1.3, hip_thrust: 0.75 } },
+    squat: { name: 'Squat', m: [0.75, 1.25, 1.5, 2.25, 2.75], f: [0.5, 0.75, 1.25, 1.5, 2.0], lifts: { back_squat: 1, smith_squat: 1.1, fb_frontsquat: 1.2, goblet_squat: 1.9, box_goblet_squat: 1.9, db_goblet_squat: 1.9, db_squat: 2 / 0.75, split_squat: 2 / 0.6 } },
+    deadlift: { name: 'Deadlift', m: [1.0, 1.5, 2.0, 2.5, 3.0], f: [0.5, 1.0, 1.25, 1.75, 2.5], lifts: { fb_deadlift: 1, trap_dl: 1, fb_sumodeadlift: 1, bb_rdl: 1.25, stiff_leg_dl: 1.3, db_rdl: 2 / 0.8 * 1.25, kb_deadlift: 1.6, db_sldl: 2 / 0.8 * 1.3, hip_thrust: 0.75 } },
     row: { name: 'Row', m: [0.5, 0.75, 1.0, 1.25, 1.75], f: [0.25, 0.4, 0.65, 0.9, 1.2], lifts: { bb_row: 1, db_row: 2 / 0.85, cs_db_row: 2 / 0.85, db_bo_row: 2 / 0.85, kb_bo_row: 2 / 0.85, kb_row: 2 / 0.85, rev_bb_row: 1, pendlay_row: 1, tbar_row: 1.1, seated_cable_row: 0.9 } },
-    curl: { name: 'Curl', m: [0.2, 0.4, 0.6, 0.85, 1.15], f: [0.1, 0.2, 0.4, 0.6, 0.85], lifts: { bb_curl: 1, db_curl: 2 / 0.9, hammer_curl: 2 / 0.95, cable_curl: 1.05, incline_curl: 2 / 0.8, conc_curl: 2 / 0.85, cross_hammer: 2 / 0.95, zottman_curl: 2 / 0.85 } },
+    curl: { name: 'Curl', m: [0.2, 0.4, 0.6, 0.85, 1.15], f: [0.1, 0.2, 0.4, 0.6, 0.85], lifts: { bb_curl: 1, ez_curl: 1, db_curl: 2 / 0.9, hammer_curl: 2 / 0.95, cable_curl: 1.05, incline_curl: 2 / 0.8, conc_curl: 2 / 0.85, cross_hammer: 2 / 0.95, zottman_curl: 2 / 0.85 } },
   };
   // Older lifters: standards ease off a little each year past 35
   const ageFactor = (age) => (!age || age <= 35 ? 1 : Math.max(0.6, 1 - (age - 35) * 0.01));
@@ -1128,7 +1139,7 @@
     get S() { return S; },
     setup, goal, schemeFor, order, itemFor, restFor, ownedDumbbells, canMachine, machineList, setMachine,
     save, EX, exInfo, e1rm, roundW, nudgeW, blockInfo, timeCheck, trimOptions, trimSets, setWeek, nextWeekStart, nextDayType, blockedBy, allowed, generate, avoidedFor,
-    setSticking, lastBenchDay, swapItem, swapOptions, swapTo, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
+    setSticking, lastBenchDay, addonBlocked, swapItem, swapOptions, swapTo, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
     strengthSeries, liftSeries, setsByGroup, weekStart, liftsTrained, GROUPS, WEEKLY_TARGET, sessionsFor, bestE1rm,
     exportJSON, importJSON, importFitbod: importHistory, importHistory, exportCSV, rackList, recovery, logWeight, bodyweight, standings, strengthScores, exportForClaude, LEVELS, localKey, summaryForClaude, banActive, reset() { localStorage.removeItem(KEY); S = null; },
   };

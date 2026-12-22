@@ -348,6 +348,24 @@ textarea{width:100%;min-height:70px;background:var(--panel2);border:0;border-rad
 .bc-step i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:2px solid var(--line);font:800 13px var(--display);font-style:normal;flex:none;transition:background .2s}
 .bc-step.on{color:var(--muted);text-decoration:line-through}.bc-step.on i{background:#ff5a3c;border-color:#ff5a3c;color:#fff}
 .stick .seg-row button{font-size:14px}
+/* v4.3 equipment grid */
+.eq-bar{display:flex;align-items:center;gap:8px;margin:0 2px 4px;font-size:14px;font-weight:700;color:var(--muted)}
+.eq-bar span{flex:1}
+.eq-bar button{padding:7px 12px;border-radius:999px;border:1px solid var(--line);font-weight:700;font-size:13px;color:var(--ink)}
+.eq-grp{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:18px 4px 8px}
+.eq-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.eq-tile{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 6px 10px;border-radius:16px;background:var(--panel);border:2px solid transparent;transition:transform .15s,border-color .2s,background .2s}
+.eq-tile:active{transform:scale(.95)}
+.eq-ic{display:grid;place-items:center;width:52px;height:52px;border-radius:15px;background:var(--panel2);color:var(--muted);transition:background .2s,color .2s}
+.eq-ic svg{width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.eq-tile b{font-size:13px;line-height:1.15;font-weight:700;color:var(--muted)}
+.eq-tile small{font-size:11px;color:var(--dim);font-weight:600}
+.eq-tile .tile-check{top:7px;right:7px;width:18px;height:18px}
+.eq-tile.on{border-color:var(--pin);background:linear-gradient(170deg,#3a3220,var(--panel) 80%)}
+.eq-tile.on .eq-ic{background:var(--pin);color:var(--pin-ink)}
+.eq-tile.on b{color:var(--ink)}.eq-tile.on small{color:var(--muted)}
+.eq-tile.on>.tile-check::after{left:4.5px;top:1.5px;width:4px;height:8px}
+.ad-warn{display:block;margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(255,197,61,.14);color:var(--pin);font-size:13px;font-weight:600;line-height:1.3}
 /* steps card */
 .steps .steps-top{display:flex;justify-content:space-between;font-weight:700;margin-bottom:8px}
 .steps .track{height:10px;background:var(--panel2);border-radius:3px;overflow:hidden}
@@ -755,13 +773,13 @@ p,.sub,.tip,.coach-b,.steps-list li,.inj-tip,.about-note,.empty,.avoid,.ex-meta,
 <nav class="tabs" id="tabs"></nav>
 <div id="detail"></div>
 <div id="overlay"></div>
-<script src="js/data.js?v=4.2.0"></script>
-<script src="js/exinfo.js?v=4.2.0"></script>
-<script src="js/figure.js?v=4.2.0"></script>
-<script src="js/mocap.js?v=4.2.0"></script>
-<script src="js/poses.js?v=4.2.0"></script>
-<script src="js/figure3d.js?v=4.2.0"></script>
-<script src="js/engine.js?v=4.2.0"></script>
-<script src="js/app.js?v=4.2.0"></script>
+<script src="js/data.js?v=4.3.0"></script>
+<script src="js/exinfo.js?v=4.3.0"></script>
+<script src="js/figure.js?v=4.3.0"></script>
+<script src="js/mocap.js?v=4.3.0"></script>
+<script src="js/poses.js?v=4.3.0"></script>
+<script src="js/figure3d.js?v=4.3.0"></script>
+<script src="js/engine.js?v=4.3.0"></script>
+<script src="js/app.js?v=4.3.0"></script>
 </body>
 </html>
