@@ -31,8 +31,23 @@
     }
     return j3loading;
   }
-  function load() {
-    const want3d = () => (figStyle() === 'jake3d' && J3 === null ? loadJake3D().then(() => T) : T);
+  // v4.6: "Make your own" character (js/custom/), loaded only when that figure style is on. CB = false if it failed.
+  let CB = null, cbloading = null;
+  function loadCustom() {
+    if (CB !== null) return Promise.resolve(CB);
+    if (!cbloading) {
+      const mine = (cbloading = Promise.all([import('./vendor/GLTFLoader.js'), import('./vendor/SkeletonUtils.js'), import('./custom/char.js')])
+        .then(([G, SU, C]) => C.loadChar(T, G.GLTFLoader).then((c) => { if (cbloading === mine) CB = prepJ3({ scene: c.scene }, SU, c); return CB; }))
+        .catch((e) => { console.warn('custom figure', e); if (cbloading === mine) CB = false; }));
+    }
+    return cbloading;
+  }
+  const modelOf = (st) => (st === 'jake3d' ? J3 : st === 'custom' ? CB : null);
+  const keepSet = () => { const k = new Set(); [J3, CB].forEach((m) => m && m.keep && m.keep.forEach((x) => k.add(x))); return k; };
+  const charN = () => { try { return (JSON.parse(localStorage.getItem('gfj.char') || '{}') || {}).n || 0; } catch (e) { return 0; } };
+  const styleKey = (st) => (st === 'custom' ? 'custom#' + charN() : st); // picture caches: a changed character draws new pictures
+  function load(style) {
+    const want3d = () => { const st = style || figStyle(); return st === 'jake3d' && J3 === null ? loadJake3D().then(() => T) : st === 'custom' && CB === null ? loadCustom().then(() => T) : T; };
     if (T) return Promise.resolve(want3d());
     if (!loading) loading = import('./vendor/three.module.min.js').then((m) => (T = m)).catch((e) => { failed = true; throw e; });
     return loading.then(want3d);
@@ -325,7 +340,7 @@
   const REG = ['', 'chest', 'abs', 'obliques', 'lats', 'lowerback', 'traps', 'delts', 'biceps', 'triceps', 'forearms', 'glutes', 'quads', 'hams', 'calves'];
   const RI = {}; REG.forEach((r, i) => (RI[r] = i));
   const J3_G = 95, J3_GH = 88; // model metres -> figure units (body, head)
-  function prepJ3(g, SU) {
+  function prepJ3(g, SU, custom) {
     const root = g.scene; root.updateMatrixWorld(true);
     let sm = null; root.traverse((o) => { if (o.isSkinnedMesh && !sm) sm = o; });
     if (!sm) return false;
@@ -368,7 +383,9 @@
       }
       geo.setAttribute('palm', new T.BufferAttribute(palm, 1));
     }
-    return { scene: root, SU, bw, q, fb, len, region, soleY, frame, fingers: prepFingers(q) };
+    // v4.6: a custom body is scaled so its height matches the figure's (Jake's scan is 1.75 m); its head keeps the body's scale
+    const gC = custom ? J3_G * 1.75 / Math.max(1.4, custom.height || 1.75) : J3_G;
+    return { scene: root, SU, bw, q, fb, len, region, soleY, frame, fingers: prepFingers(q), g: gC, gh: custom ? gC : J3_GH, custom: !!custom, keep: custom ? new Set() : undefined };
   }
   // v3.6: the model's own hands with finger bones (models/jake_fingers.glb): a fist round whatever is held, flat when planted, relaxed when empty
   const FIST = { Thumb: [0, 37, 75], roll: 100, add: 56, Index: [75, 95, 60], Middle: [75, 95, 60], Ring: [75, 95, 60], Pinky: [75, 95, 60] };
@@ -514,26 +531,26 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
   // Pose the model's bones from the solved joints J/F (svg-style coords). Each bone gets a world matrix that maps its
   // bind-pose slice of the body onto the figure: rotated to the limb, stretched along it to the limb's length.
   function poseJ3(s, J, F, heel) {
-    const { q, bw, fb, len, frame } = J3, bones = s.j3.bones;
+    const M3 = s.j3.M, { q, bw, fb, len, frame } = M3, bones = s.j3.bones;
     const V = (a) => new T.Vector3(a.x, -a.y, a.z);
     const xform = (p, Ft, Fb, gx, gy, piv) => new T.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(Ft).multiply(new T.Matrix4().makeScale(gx, gy, gx)).multiply(Fb.clone().transpose()).multiply(new T.Matrix4().makeTranslation(-piv.x, -piv.y, -piv.z));
     const set = (names, M) => names.forEach((nm) => { const b = bones[nm]; if (b) b.matrixWorld.multiplyMatrices(M, bw[nm]); });
-    const g = J3_G;
+    const g = M3.g;
     // torso: the model's hip-joint line sits on J.hip, the shoulder joints on the figure's shoulders
     const qP = q.LeftUpLeg.clone().add(q.RightUpLeg).multiplyScalar(0.5);
     const kT = (L.torso - 5) / (q.LeftArm.y - qP.y);
     const Mt = xform(V(J.hip), frame(V(F.torso), V(sub(J.sho, J.hip))), fb.up, g, kT, qP);
     set(['Hips', 'Spine02', 'Spine01', 'Spine', 'LeftShoulder', 'RightShoulder'], Mt);
-    const Mh = xform(q.neck.clone().applyMatrix4(Mt), frame(V(F.head), V(sub(J.head, J.neck))), fb.up, J3_GH, J3_GH, q.neck);
+    const Mh = xform(q.neck.clone().applyMatrix4(Mt), frame(V(F.head), V(sub(J.head, J.neck))), fb.up, M3.gh, M3.gh, q.neck);
     set(['neck', 'Head', 'head_end', 'headfront'], Mh);
     const HS = 1.65, gy = (s.P.grip === 'open' ? 3.4 : 4.9) * HS;
-    const footH = (q.LeftFoot.y - J3.soleY) * g - PAD.ankle0;
+    const footH = (q.LeftFoot.y - M3.soleY) * g - PAD.ankle0;
     for (let i = 0; i < 2; i++) {
       const S = i ? 'Left' : 'Right'; // figure side 0 is +z, the body's right
       const sho = J['sho' + i], elb = J['elb' + i], hand = J['hand' + i];
       const fd = nrm(sub(hand, elb));
       let wristApp = s.P.flat && s.P.flat[i] ? add(hand, v3(0, FLAT_DROP, 0)) : add(hand, fd, -gy);
-      const mode = s.P.real && J3.fingers ? s.P.real[i] : null, Hf = mode ? J3.fingers[S] : null;
+      const mode = s.P.real && M3.fingers ? s.P.real[i] : null, Hf = mode ? M3.fingers[S] : null;
       let Mreal = null;
       if (Hf) { // his own hand, turned to the same palm/finger/thumb frame the fingered primitive hand used
         const [hx, hy, hz] = s.hf[i];
@@ -560,7 +577,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       } else {
         const Mh = xform(V(wristApp), Ffa, fb[S + 'ForeArm'], 0.02, 0.02, q[S + 'Hand']);
         set([S + 'Hand'], Mh); // the model's flat hand folds away; the fingered hand shows
-        if (J3.fingers) FINGERS.forEach((f) => J3.fingers[S].chains[f].forEach((c) => set([c.nm], Mh))); // its finger bones fold away with it
+        if (M3.fingers) FINGERS.forEach((f) => M3.fingers[S].chains[f].forEach((c) => set([c.nm], Mh))); // its finger bones fold away with it
       }
       const hj = J['hipj' + i], knee = J['knee' + i], ank = J['ankle' + i];
       set([S + 'UpLeg'], xform(V(hj), frame(V(F['th' + i]), V(sub(knee, hj))), fb[S + 'UpLeg'], g, len3(sub(knee, hj)) / len[S + 'UpLeg'], q[S + 'UpLeg']));
@@ -806,8 +823,8 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
     const def = getDef(id);
     const tg = {}; // v3.4: no muscle glow on the moving figure; the Target tab's front/back map shows what's worked
     const scene = new T.Scene();
-    const j3 = style === 'jake3d' && !!J3; // falls back to the drawn Jake if the model didn't load
-    const basic = BASIC[style] || null;
+    const M3 = modelOf(style), j3 = !!M3; // falls back to the drawn Jake (or Basic male) if the model didn't load
+    const basic = BASIC[style] || (style === 'custom' && !j3 ? BASIC.male : null);
     const jake = style === 'jake' || style === 'jake3d' || !!basic; // the drawn look: toon shading and ink lines
     const PAL = basic || JAKE;
     const mat = withGlow(jake ? new T.MeshToonMaterial({ vertexColors: true, gradientMap: rampTex() }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.08 }), jake ? 0.55 : 0.75);
@@ -868,7 +885,29 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       P.hand = hands; P.grip = grip;
     }
     let j3s = null;
-    if (j3) { // the real model: a skinned copy for this scene, clean (no glow)
+    if (j3 && M3.custom) { // v4.6: "Make your own": its own dressed material (and face), with the same dual-quaternion skinning
+      const root = M3.SU.clone(M3.scene); scene.add(root); root.updateMatrixWorld(true);
+      let sm = null; root.traverse((o) => { if (o.isSkinnedMesh && !sm) sm = o; });
+      root.traverse((o) => {
+        if (!o.isSkinnedMesh) return;
+        o.frustumCulled = false; const m = o.material;
+        if (!m.userData.dq) {
+          const b = m.onBeforeCompile, k = m.customProgramCacheKey;
+          m.onBeforeCompile = function (sh, r) { if (b) b.call(this, sh, r); dqPatch(sh); };
+          m.customProgramCacheKey = function () { return (k ? k.call(this) : '') + '-dq'; };
+          m.userData.dq = 1; m.needsUpdate = true;
+        }
+        M3.keep.add(o.geometry); M3.keep.add(m); if (m.map) M3.keep.add(m.map); o.onBeforeRender = dqRender;
+      });
+      const bones = {}; sm.skeleton.bones.forEach((b) => { b.matrixWorldAutoUpdate = false; bones[b.name] = b; });
+      j3s = { root, sm, bones, M: M3 };
+      Object.keys(P).forEach((k) => { if (k !== 'hand' && k !== 'grip') [].concat(P[k]).forEach((o) => { o.visible = false; }); });
+      if (M3.fingers) {
+        const one = def.hold === 'db1' || def.hold === 'kb1';
+        P.real = [0, 1].map((i) => (P.flat[i] ? 'flat' : one && i === 1 && def.freeHand ? def.freeHand : P.grip === 'open' || (one && i === 1) ? 'open' : 'fist'));
+        P.hand.forEach((o) => { o.visible = false; });
+      }
+    } else if (j3) { // the real model: a skinned copy for this scene, clean (no glow)
       const root = J3.SU.clone(J3.scene); scene.add(root); root.updateMatrixWorld(true);
       let sm = null; root.traverse((o) => { if (o.isSkinnedMesh && !sm) sm = o; });
       sm.frustumCulled = false;
@@ -885,7 +924,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       root.traverse((o) => { if (o.isSkinnedMesh && o !== sm) { let hm = J3.mats[o.name]; if (!hm) { hm = J3.mats[o.name] = mm.clone(); hm.map = o.material.map; hm.onBeforeCompile = mm.onBeforeCompile; } o.material = hm; o.frustumCulled = false; } }); // his head is its own part with its own texture
       root.traverse((o) => { if (o.isSkinnedMesh) { J3.keep.add(o.geometry); J3.keep.add(o.material); o.onBeforeRender = dqRender; } });
       const bones = {}; sm.skeleton.bones.forEach((b) => { b.matrixWorldAutoUpdate = false; bones[b.name] = b; });
-      j3s = { root, sm, bones };
+      j3s = { root, sm, bones, M: J3 };
       Object.keys(P).forEach((k) => { if (k !== 'hand' && k !== 'grip') [].concat(P[k]).forEach((o) => { o.visible = false; }); });
       if (J3.fingers) { // v3.6: his own hands instead of the primitive ones
         const one = def.hold === 'db1' || def.hold === 'kb1'; // the free hand of a one-arm lift is empty
@@ -1261,7 +1300,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
     const sc = scenes[k];
     if (!sc) return;
     id = k;
-    const keep = (J3 && J3.keep) || new Set(); // his body, head and their textures are shared by every scene
+    const keep = keepSet(); // his body, head and their textures are shared by every scene
     sc.scene.traverse((o) => {
       if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
       if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose();
@@ -1331,7 +1370,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
   const busy = () => performance.now() - touchedAt < 300 || !!(hero && hero.el && hero.el.isConnected);
   // v4.4: a short turntable of one style (Setup page preview). Frames are JPEG data URLs.
   function turntable(style, id, n, size) {
-    return load().then(() => {
+    return load(style).then(() => {
       const out = [];
       forceStyle = style;
       try {
@@ -1365,7 +1404,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       const id = want.values().next().value;
       if (id) { // one picture at a time, so a swipe never has to wait for a batch
         want.delete(id);
-        thumbs[figStyle() + '|' + id] = snap(id, 1, 128); unsaved++;
+        thumbs[styleKey(figStyle()) + '|' + id] = snap(id, 1, 128); unsaved++;
         if (!hero || hero.id !== id) dispose(id);
         window.dispatchEvent(new CustomEvent('figthumbs', { detail: id }));
       }
@@ -1375,7 +1414,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
     }).catch(() => {});
   }
   function thumbURL(id) {
-    const tk = figStyle() + '|' + id;
+    const tk = styleKey(figStyle()) + '|' + id;
     if (thumbs[tk]) return thumbs[tk];
     if (has(id) && !failed) { want.add(id); if (!thumbJob) thumbJob = setTimeout(runThumbs, 120); }
     return null;
@@ -1392,7 +1431,16 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
     turntable,
     live: (id, ph, now) => poseLive(getDef(id), ph, now || 0), // the polished pose at a phase (debugging / previews)
     style: figStyle,
-    setStyle(v) { try { localStorage.setItem('gfj.figstyle', v); } catch (e) {} Object.keys(scenes).forEach((k) => { const sc = scenes[k], keep = (J3 && J3.keep) || new Set(); sc.scene.traverse((o) => { if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose(); }); delete scenes[k]; }); if (hero) { hero.id = null; hero.el = null; } },
+    setStyle(v) { try { localStorage.setItem('gfj.figstyle', v); } catch (e) {} Object.keys(scenes).forEach((k) => { const sc = scenes[k], keep = keepSet(); sc.scene.traverse((o) => { if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose(); }); delete scenes[k]; }); if (hero) { hero.id = null; hero.el = null; } },
+    // v4.6: the saved "Make your own" character changed: drop the old copy (and its pictures) so the next figure loads the new one
+    reloadCustom() {
+      Object.keys(scenes).forEach((k) => { if (k.startsWith('custom|')) dispose(k); });
+      if (hero && hero.id) { hero.id = null; hero.el = null; }
+      const old = CB; CB = null; cbloading = null;
+      if (old && old.keep) old.keep.forEach((x) => x.dispose && x.dispose());
+      Object.keys(thumbs).forEach((k) => { if (k.startsWith('custom#')) delete thumbs[k]; });
+      try { localStorage.setItem('gfj.figthumbs.v10', JSON.stringify(thumbs)); } catch (e) {}
+    },
     setDQ(on) { DQ_ON = !!on; }, // v4.4: dual-quaternion skinning on/off (for before/after checks)
     setHonest(on) { try { localStorage.setItem('gfj.honest', on ? '1' : '0'); } catch (e) {} Object.keys(scenes).forEach((id) => { if (!hero || hero.id !== id) dispose(id); }); if (hero && hero.id) { const id = hero.id; dispose(id); hero.id = null; hero.el = null; } },
   };

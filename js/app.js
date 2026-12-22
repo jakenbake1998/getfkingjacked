@@ -1089,7 +1089,7 @@
       const k = el.dataset.prev;
       const show = (fr) => { if (!el.firstChild) { const im = new Image(); im.alt = ''; el.appendChild(im); } el.firstChild.src = fr[0]; el._fr = fr; };
       if (figPrev[k]) show(figPrev[k]);
-      else if (!figPrev[k + '_busy']) { figPrev[k + '_busy'] = 1; setTimeout(() => Figure3D.turntable(k, 'db_shoulder_press', still ? 1 : 36, 240).then((fr) => { figPrev[k] = fr; document.querySelectorAll(`[data-prev="${k}"]`).forEach((e) => show(fr)); }).catch(() => {}), ({ classic: 50, male: 250, female: 450 }[k] || 700)); }
+      else if (!figPrev[k + '_busy']) { figPrev[k + '_busy'] = 1; setTimeout(() => Figure3D.turntable(k, 'db_shoulder_press', still ? 1 : 36, 240).then((fr) => { figPrev[k] = fr; document.querySelectorAll(`[data-prev="${k}"]`).forEach((e) => show(fr)); }).catch(() => {}), ({ classic: 50, male: 250, female: 450, custom: 600 }[k] || 700)); }
     });
     if (figPrevTimer || still) return;
     let i = 0;
@@ -1148,9 +1148,11 @@
           <div class="lbl" style="margin-top:12px">Heaviest pair</div><div class="chips">${[50, 75, 100, 120, 150].map((m) => `<button class="chip ${max === m ? 'on' : ''}" data-act="rackmax" data-k="${m}">${m} lb</button>`).join('')}</div></div>`}`; })() : ''}</div>` : ''}</div>
 
       <h2 class="dd-group">App</h2>
-      ${(() => { const st = window.Figure3D && Figure3D.style ? Figure3D.style() : 'classic'; return ddHead('figure', 'Exercise figure', { jake3d: 'Jake', jake: 'Jake', classic: 'Classic', male: 'Basic male', female: 'Basic female' }[st] || 'Classic', 'person'); })()}${ddOpen('figure') ? `<div class="dd-b dd-pad">
+      ${(() => { const st = window.Figure3D && Figure3D.style ? Figure3D.style() : 'classic'; return ddHead('figure', 'Exercise figure', { jake3d: 'Jake', jake: 'Jake', classic: 'Classic', male: 'Basic male', female: 'Basic female', custom: 'Your own' }[st] || 'Classic', 'person'); })()}${ddOpen('figure') ? `<div class="dd-b dd-pad">
       ${(() => { const st = window.Figure3D && Figure3D.style ? Figure3D.style() : 'classic'; const opt = (k, n, d) => `<button class="fig-opt ${st === k ? 'on' : ''}" data-act="figstyle" data-k="${k}" aria-pressed="${st === k}"><span class="fig-prev" data-prev="${k}"></span><b>${n}</b><small>${d}</small><span class="tile-check"></span></button>`;
-        return `<div class="fig-opts">${opt('jake3d', 'Jake', 'The real 3D you')}${opt('classic', 'Classic', 'Grey figure, worked muscles lit up')}${opt('male', 'Basic male', 'Drawn guy, blue tank')}${opt('female', 'Basic female', 'Brown hair, brown eyes')}</div>`; })()}</div>` : ''}</div>
+        let own = null; try { own = JSON.parse(localStorage.getItem('gfj.char') || 'null'); } catch (e) {}
+        const mine = `<button class="fig-opt fig-own ${st === 'custom' ? 'on' : ''}" data-act="figown" aria-pressed="${st === 'custom'}">${own ? '<span class="fig-prev" data-prev="custom"></span>' : '<span class="fig-prev fig-plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/><path d="M19 3v5M16.5 5.5h5"/></svg></span>'}<b>Make your own</b><small>${own ? 'Tap to change your body, hair or face' : 'Your body, hair and face'}</small><span class="tile-check"></span></button>`;
+        return `<div class="fig-opts">${opt('jake3d', 'Jake', 'The real 3D you')}${opt('classic', 'Classic', 'Grey figure, worked muscles lit up')}${opt('male', 'Basic male', 'Drawn guy, blue tank')}${opt('female', 'Basic female', 'Brown hair, brown eyes')}${mine}</div>`; })()}</div>` : ''}</div>
 
       ${ddHead('data', 'Your data', 'Import, export and backups', 'folder')}${ddOpen('data') ? `<div class="dd-b dd-pad">
       <div class="sub" style="margin:0 2px 4px">Everything is saved on this phone only. Back it up now and then.</div>
@@ -1162,7 +1164,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.5</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.6</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Settings: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button></div>
@@ -1273,6 +1275,13 @@
         if (ui.verTaps.length >= 5) { ui.verTaps = []; const on = localStorage.getItem('gfj.honest') !== '1'; if (window.Figure3D && Figure3D.setHonest) Figure3D.setHonest(on); else localStorage.setItem('gfj.honest', on ? '1' : '0'); toast(on ? 'Anatomically honest mode: on' : 'Anatomically honest mode: off'); }
         break;
       }
+      case 'figown': // v4.6: "Make your own" builder (loaded only when tapped)
+        if (el._opening) break; el._opening = true;
+        import('./custom/builder.js?v=1').then((B) => B.open({
+          onSave: () => { delete figPrev.custom; delete figPrev.custom_busy; if (window.Figure3D) { Figure3D.reloadCustom && Figure3D.reloadCustom(); Figure3D.setStyle('custom'); } render(); toast('Figure: your own'); },
+          onClose: () => { el._opening = false; },
+        })).catch(() => { el._opening = false; toast('Could not open the builder. Check your connection.'); });
+        break;
       case 'figstyle': if (window.Figure3D && Figure3D.setStyle) { Figure3D.setStyle(el.dataset.k); render(); toast('Figure: ' + ({ jake3d: 'Jake', classic: 'Classic', male: 'Basic male', female: 'Basic female' }[el.dataset.k] || 'Classic')); } break;
       case 'plandraft': { const k = el.dataset.k, v = el.dataset.v; ui.planDraft = ui.planDraft || {}; ui.planDraft[k] = isNaN(+v) ? v : +v; render(); break; }
       case 'planundo': ui.planDraft = null; render(); break;
