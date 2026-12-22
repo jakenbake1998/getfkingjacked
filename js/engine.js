@@ -275,7 +275,7 @@
   function sessionsFor(id) {
     const out = [];
     for (const h of S.history) {
-      for (const en of h.entries) if (en.ex === id) out.push({ date: h.date, sets: en.sets.filter((s) => s.done && !s.warm) });
+      for (const en of h.entries) if (en.ex === id) out.push({ date: h.date, sets: en.sets.filter((s) => s.done && !s.warm && s.r > 0) }); // a 0-rep set (a miss, a mis-tap) says nothing about what you can lift
     }
     return out.filter((s) => s.sets.length);
   }
@@ -569,7 +569,7 @@
         if (it.left != null) en.left = it.left;
         return en;
       })
-      .filter((e) => e.sets.length);
+      .filter((e) => e.sets.some((s) => !s.warm)); // only a warm-up done isn't a session: it would halve next time's weight
     // Learn rest: if you rest less than planned, the timer gets shorter. Resting long never makes it longer,
     // and a rest you picked yourself is left alone.
     c.items.forEach((it) => {
@@ -715,8 +715,9 @@
     return JSON.stringify(S, null, 1);
   }
   function importJSON(txt) {
-    const s = JSON.parse(txt);
-    if (!s || s.version !== 1 || !Array.isArray(s.history)) throw new Error('That isn’t a Spotter backup.');
+    let s = null;
+    try { s = JSON.parse(txt); } catch (e) { s = null; } // a stray file shouldn't show a raw parser error
+    if (!s || s.version !== 1 || !Array.isArray(s.history)) throw new Error('That isn’t a Get F*ing Jacked backup file.');
     S = migrate(s);
     save();
   }
@@ -828,7 +829,7 @@
       if (cWarm >= 0 && /true|^1$|yes|warm/i.test(r[cWarm] || '')) continue;
       if (cSetOrder >= 0 && /^w/i.test((r[cSetOrder] || '').trim())) continue; // Strong marks warm-ups "W"
       const d = parseAnyDate(r[cDate]);
-      if (!d) continue;
+      if (!d || isNaN(d) || d > Date.now() + 86400000) continue; // a bad date (2026-13-45 rolls into 2027) would land in the future
       const name = (r[cEx] || '').trim();
       if (!name || FITBOD_SKIP[norm(name)]) continue;
       let id = lookupName(name);
@@ -842,7 +843,7 @@
       let reps = cReps >= 0 ? Math.round(num(r[cReps])) || 0 : 0;
       const ex = exInfo(id);
       if (ex.unit === 'sec' && cDur >= 0) reps = parseInt(r[cDur]) || reps;
-      if (!reps) continue;
+      if (!(reps > 0) || !(w >= 0) || w > 1500) continue; // negative reps or a typo'd weight would skew every target
       if (S.custom[id]) { const c = S.custom[id]; c._w = (c._w || 0) + (w > 0 ? 1 : 0); c._n = (c._n || 0) + 1; }
       const key = localKey(d);
       byDay[key] = byDay[key] || { date: d.toISOString(), entries: {} };
@@ -1035,7 +1036,7 @@
 
   function summaryForClaude() {
     const fmtD = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    const lines = ['Spotter summary, ' + new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), ''];
+    const lines = ['Get F*ing Jacked summary, ' + new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), ''];
     lines.push('Joints: ' + JOINTS.map((j) => j.name + ' ' + (S.joints[j.id] || 'ok')).join(', '));
     const bans = Object.keys(S.bans).filter(banActive);
     lines.push('Avoiding: ' + (bans.length ? bans.map((id) => exInfo(id).name + ' (' + (S.bans[id].joint || S.bans[id].reason) + ')').join(', ') : 'nothing'));

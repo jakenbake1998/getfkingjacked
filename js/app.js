@@ -236,7 +236,7 @@
   function renderSession() {
     const c = E.S.current;
     const day = DAYS[c.day];
-    const allDone = c.items.every((it) => it.sets.every((s) => s.done));
+    const allDone = c.items.every((it) => it.sets.every((s) => s.done || s.warm));
     app.innerHTML = `
       <div class="top"><div>
         <button class="kicker wk-now" data-act="weeksheet" aria-label="${E.schemeFor(c.week).name} week. Change week">${E.schemeFor(c.week).name} week<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
@@ -335,7 +335,7 @@
   }
   function sessionCard(it, i) {
     const ex = E.exInfo(it.ex);
-    const done = it.sets.every((s) => s.done);
+    const done = it.sets.every((s) => s.done || s.warm);
     const work = it.sets.filter((s) => !s.warm), nDone = work.filter((s) => s.done).length; // warm-up sets don't count toward "x / y sets"
     return `<div class="ex ${done ? 'done' : ''}" data-i="${i}" data-key="ex-${it.ex}">
       <div class="ex-swipe"><button class="sw-rep" data-act="detailv" data-i="${i}" data-v="replace">⇄<span>Replace</span></button><button class="sw-skip" data-act="rmex" data-i="${i}">−<span>Skip</span></button></div><div class="ex-head">
@@ -1018,7 +1018,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.1.2</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.1.3</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Setup: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</button></div>
@@ -1199,13 +1199,14 @@
           it.lastAt = now;
           // Short on reps? Aim the rest of the sets at what you actually got.
           if (!st.warm && st.tr && st.r < st.tr) it.sets.forEach((x, k) => { if (k > j && !x.done && !x.warm) x.r = st.r; });
-          const allDone = c.items.every((x) => x.sets.every((y) => y.done));
+          // a warm-up you skipped doesn't hold anything up
+          const allDone = c.items.every((x) => x.sets.every((y) => y.done || y.warm));
           if (!allDone) startTimer(it.rest, nextLabel(c, i, j)); else stopTimer();
-          if (it.sets.every((y) => y.done)) it.open = false;
+          if (it.sets.every((y) => y.done || y.warm)) it.open = false;
         }
         E.save();
         render();
-        if (st.done && it.sets.every((y) => y.done)) leftSheet(i);
+        if (st.done && !st.warm && it.sets.every((y) => y.done || y.warm)) leftSheet(i);
         break;
       }
       case 'leftpick': ui.leftVal = +el.dataset.k; overlay.querySelectorAll('.lft').forEach((b) => b.classList.toggle('on', b === el)); overlay.querySelector('[data-act="leftok"]').disabled = false; break;
@@ -1260,8 +1261,8 @@
         c.items.push(t); E.save(); closeSheet(); render(); break;
       }
       case 'finish': {
-        const anyDone = c.items.some((it) => it.sets.some((x) => x.done));
-        if (!anyDone) { toast('Check off at least one set first'); break; }
+        const anyDone = c.items.some((it) => it.sets.some((x) => x.done && !x.warm)); // warm-ups alone aren't saved
+        if (!anyDone) { toast('Check off at least one working set first'); break; }
         const rec = E.finishWorkout(); stopTimer();
         if (wakeLock) { wakeLock.release(); wakeLock = null; }
         ui.plan = null; ui.detail = null; ui.summary = rec ? rec.id : null; if (!rec) ui.tab = 'log';
@@ -1543,8 +1544,10 @@
   document.addEventListener('change', (ev) => {
     const t = ev.target;
     if (t.dataset && t.dataset.f) {
-      const v = parseFloat(t.value);
-      if (!isNaN(v)) updateSet(+t.dataset.i, +t.dataset.j, t.dataset.f, t.dataset.f === 'r' ? Math.round(v) : v);
+      const isR = t.dataset.f === 'r', v = isR ? Math.round(parseFloat(t.value)) : parseFloat(t.value);
+      // a typo (4500 for 45, a minus sign) would wreck the next targets and strength scores: keep the old value
+      if (!isNaN(v) && v >= 0 && v <= (isR ? 200 : 1500)) updateSet(+t.dataset.i, +t.dataset.j, t.dataset.f, v);
+      else if (t.value.trim() !== '') toast(isR ? 'Reps must be 0 to 200' : 'Weight must be 0 to 1500');
       render();
     } else if (t.id === 'age-in' || t.id === 'ht-ft' || t.id === 'ht-in') {
       const P = E.S.profile;

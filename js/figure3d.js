@@ -561,6 +561,8 @@
   function poseLive(def, ph, now) {
     const clip = clipOf(def);
     const o = clip ? poseAt(def, ph) : poseAB(def, ease2(ph), (k) => ease2(ph - (LAG[k] || 0)));
+    // hop: the body travels from pose a's spot to pose b's in an arc this high (box jump: up and over the box's edge)
+    if (def.hop && !clip && o.at) o.at = [o.at[0], o.at[1] - def.hop * Math.sin(Math.PI * ease2(ph))];
     const upright = (def.root === 'ankle' || (def.ground || []).some((g) => /ankle/.test(g))) && !def.mat && !def.roll && !def.fit;
     if (!clip && upright && def.b) {
       // lifting the arms out front or overhead tips the body back a touch to balance it (only when the move isn't a torso move)
@@ -571,7 +573,9 @@
       }
       // the head stays level with the horizon: it gives back part of the torso's lean
       const lean = (o.t || 0) - ta;
-      if (Math.abs(lean) > 2 && Math.abs(lean) < 70) o.hd = (o.hd || 0) - lean * 0.22;
+      // fades out between 55 and 85 degrees of lean (a hard cut-off at 70 snapped the head 15 degrees in one frame)
+      const al = Math.abs(lean), fz = al <= 55 ? 1 : al >= 85 ? 0 : ((x) => x * x * (3 - 2 * x))((85 - al) / 30);
+      if (al > 2) o.hd = (o.hd || 0) - lean * 0.22 * fz;
     }
     // breathing: a slow rise and fall of the shoulders so a hold is never frozen
     if (!def.pullbar && !def.dips) o.shrug = (o.shrug || 0) + 0.45 * Math.sin(now / 620);
@@ -788,8 +792,10 @@
     if (def.cable) {
       const c = def.cable;
       for (const cz of twoCables ? [c[2], -c[2]] : [c[2] || 0]) {
-        const colX = c[0] + (c[0] < 100 ? -8 : 8);
+        // colX: a machine whose column stands away from its pulley (seated pulldown: column past the knees, an arm reaches back over the head)
+        const colX = def.colX != null ? def.colX : c[0] + (c[0] < 100 ? -8 : 8);
         box(12, FLOOR - 4, 16, cz ? c[0] : colX, FLOOR / 2 + 2, cz ? cz + Math.sign(cz) * 8 : 0);
+        if (def.colX != null && !cz) box(Math.abs(colX - c[0]) + 6, 6, 10, (colX + c[0]) / 2, c[1] - 4, 0);
         const pul = cyl(3.6, 3, steel, 20); pul.rotation.x = Math.PI / 2; pul.position.set(c[0], -c[1], cz); scene.add(pul);
       }
       props.cable = strand(0.55, steel);
@@ -832,6 +838,7 @@
     for (const e of props.extents) { x0 = Math.min(x0, e[0]); x1 = Math.max(x1, e[0]); y0 = Math.min(y0, e[1]); y1 = Math.max(y1, e[1]); }
     if (def.cable) { x0 = Math.min(x0, def.cable[0] - 6); x1 = Math.max(x1, def.cable[0] + 6); y0 = Math.min(y0, def.cable[1] - 6); }
     y1 = Math.max(y1, FLOOR + 4);
+    if (def.hop) y0 -= def.hop; // room for the top of the jump
     shadow.scale.set(Math.max(60, x1 - x0) * 0.9, 48, 1); shadow.position.set((x0 + x1) / 2, -FLOOR + 0.2, 0);
     const autoView = [x0, y0, x1 - x0, y1 - y0];
     const s = { id, key: skey, style, def, scene, P, props, honest, j3: j3s, view: def.view || autoView, mini: def.mini || autoView };
