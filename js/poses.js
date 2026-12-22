@@ -18,9 +18,9 @@
   const hang = (abdA, abdB, uaB) => ({ root: 'mid', at: [100, -12], pullbar: { y: -14 }, cam: [0.45, 0.05, 0.89],
     a: { t: 0, ua: [180, 180], fa: [180, 180], abd: [abdA, abdA], th: [8, 4], sh: [-30, -26] },
     b: { t: -4, ua: [uaB, uaB], fa: [172, 172], abd: [abdB, abdB], th: [14, 10], sh: [-40, -34] } });
-  add('pullup', hang(22, 46, 20));
-  add('neutral_pullup', hang(10, 22, 24));
-  add('chinup', hang(6, 12, 34));
+  add('pullup', Object.assign(hang(22, 46, 20), { gripW: 37 }));
+  add('neutral_pullup', Object.assign(hang(10, 22, 24), { gripW: 28 }));
+  add('chinup', Object.assign(hang(6, 12, 34), { gripW: 25 }));
   add('hanging_knee_raise', Object.assign(hang(16, 16, 180), { target: { abs: 1, obliques: 2, forearms: 2 },
     b: { t: -8, ua: [180, 180], fa: [180, 180], abd: [16, 16], th: [104, 100], sh: [6, 4] } }));
   add('kneel_pulldown', { root: 'knee0', at: [100, FL - 5.5], cable: [150, 8], cableTo: 'mid', hold: 'cbar', handsZ: 26,
@@ -55,9 +55,9 @@
     a: { t: 76, hd: -12, ua: [0, 0], fa: [0, 0], abd: [6, 6], th: [18, 18], sh: [-8, -8] },
     b: { t: 76, hd: -12, ua: [0, 0], fa: [0, 0], abd: [78, 78], th: [18, 18], sh: [-8, -8] } }));
   // Farmer's walk: tall, shoulders down, a weight hanging at each side; walks in place with short steps.
-  const carry = (hold) => standing({ hold, handsZ: 24, target: { forearms: 1, traps: 1, abdominals: 2, glutes: 2 }, cam: [0.55, 0.15, 0.82], period: 1100,
-    a: { t: 0, hd: 0, ua: [2, 2], fa: [0, 0], abd: [4, 4], th: [20, -14], sh: [-6, -18] },
-    b: { t: 0, hd: 0, ua: [2, 2], fa: [0, 0], abd: [4, 4], th: [-14, 20], sh: [-18, -6] } });
+  const carry = (hold) => standing({ hold, handsZ: 24, target: { forearms: 1, traps: 1, abdominals: 2, glutes: 2 }, cam: [0.78, 0.12, 0.62], period: 1300,
+    a: { t: 2, hd: 0, ua: [4, -2], fa: [2, 0], abd: [4, 4], th: [28, -18], sh: [-4, -30] },
+    b: { t: 2, hd: 0, ua: [-2, 4], fa: [0, 2], abd: [4, 4], th: [-18, 28], sh: [-30, -4] } });
   add('farmers_walk', carry('db'));
   add('kb_farmers_walk', carry('kb'));
   // v4.1.2: arms crossed on the chest and riding along with the body (the crunch's arms, turned face down), not waving in the air
@@ -75,7 +75,7 @@
   add('incline_curl', { root: 'hip', at: [96, 140], incline: { x: 92, angle: 55, seat: 152 }, hold: 'db', cam: [0.55, 0.12, 0.83],
     a: { t: -38, hd: 10, ua: [-6, -6], fa: [-4, -4], th: [86, 86], sh: [10, 10] },
     b: { t: -38, hd: 10, ua: [-6, -6], fa: [140, 140], th: [86, 86], sh: [10, 10] } });
-  add('conc_curl', { root: 'hip', at: [92, 140], bench: { x0: 50, x1: 130, top: 152 }, hold: 'db1', cam: FRONTCAM, // free hand rests on its knee (it used to float out past it)
+  add('conc_curl', { root: 'hip', at: [92, 140], bench: { x0: 50, x1: 130, top: 152 }, hold: 'db1', freeHand: 'flat', cam: FRONTCAM, // free hand rests on its knee (it used to float out past it)
     a: { t: 42, hd: -18, ua: [12, -38], fa: [4, 70], th: [84, 84], sh: [8, 8], labd: [14, 14] },
     b: { t: 42, hd: -18, ua: [12, -38], fa: [150, 70], th: [84, 84], sh: [8, 8], labd: [14, 14] } });
 
@@ -99,9 +99,9 @@
   add('cable_press', standing({ cable: [16, 76, 30], cableTo: 'hand0', hold: 'handle', handsZ: null,
     a: { t: 10, ua: [-30, -30], abd: [42, 42], fa: [92, 92], fabd: [0, 0], th: [12, -16], sh: [-8, 8] },
     b: { t: 10, ua: [84, 84], abd: [8, 8], fa: [86, 86], th: [12, -16], sh: [-8, 8] } }));
-  add('cable_fly', standing({ cable: [96, 40, 70], cableTo: 'hand0', hold: 'handle', handsZ: null, cam: FRONTCAM,
-    a: { t: 8, ua: [96, 96], fa: [96, 96], abd: [74, 74], th: [10, -14], sh: [-6, 6] },
-    b: { t: 8, ua: [92, 92], fa: [92, 92], abd: [4, 4], th: [10, -14], sh: [-6, 6] } }));
+  add('cable_fly', standing({ cable: [96, 40, 70], cableTo: 'hand0', hold: 'handle', handsZ: null, cam: [0.97, 0.16, 0.18], mocap: null, // v4.4: drawn motion — wide stretch to hands meeting in front of the chest
+    a: { t: 6, hd: -2, ua: [98, 98], fa: [104, 104], abd: [94, 94], fabd: [74, 74], th: [10, -14], sh: [-6, 6] },
+    b: { t: 14, hd: 6, ua: [88, 88], fa: [86, 86], abd: [4, 4], fabd: [-16, -16], th: [10, -14], sh: [-6, 6] } }));
   add('low_high_fly', standing({ cable: [96, 178, 70], cableTo: 'hand0', hold: 'handle', handsZ: null, cam: FRONTCAM,
     a: { t: 4, ua: [30, 30], fa: [30, 30], abd: [58, 58], th: [8, -12], sh: [-4, 6] },
     b: { t: 4, ua: [128, 128], fa: [128, 128], abd: [6, 6], th: [8, -12], sh: [-4, 6] } }));
@@ -294,12 +294,14 @@
   copy('fb_declinepushup', 'pushup', { fit: [{ j: 'hand0', y: FL }, { j: 'ankle1', y: 140 }], bench: { at: 'ankle1', top: 140, w: 60 } });
   copy('fb_diamondpushup', 'pushup', { handsZ: 6, target: { triceps: 1, chest: 2 }, b: { abd: [0, 0] } });
   copy('fb_triceppushup', 'pushup', { handsZ: 14, target: { triceps: 1, chest: 2 }, b: { abd: [0, 0] } });
-  copy('fb_renegaderow', 'pushup', { hold: 'db', target: { lats: 1, abdominals: 2, biceps: 2 }, b: { t: 80, ua: [-44, 0], fa: [2, 0], abd: [0, 0], th: [-80, -80], sh: [-80, -80] } });
+  copy('fb_renegaderow', 'pushup', { hold: 'db', cam: [0.5, 0.3, -0.81], target: { lats: 1, abdominals: 2, biceps: 2 }, // v4.4: full row — elbow drives past the ribs, dumbbell to the hip
+    a: { t: 80, hd: 8, ua: [0, 0], fa: [0, 0], th: [-80, -80], sh: [-80, -80], abd: [6, 6] },
+    b: { t: 80, hd: 8, ua: [0, -74], fa: [0, 92], abd: [6, 26], th: [-80, -80], sh: [-80, -80] } });
   const invRow = { root: 'mid', at: [110, 112], pullbar: { y: 110, x: 110 }, fit: [{ j: 'mid', y: 112, pad: 0 }, { j: 'ankle1', y: FL }], target: { lats: 1, biceps: 2, 'middle back': 1 }, cam: [0.35, 0.2, 0.91],
     a: { t: -72, ua: [174, 174], fa: [176, 176], th: [102, 102], sh: [102, 102] },
     b: { t: -80, ua: [-30, -30], fa: [160, 160], abd: [30, 30], th: [100, 100], sh: [100, 100] } };
   add('fb_australianchinup', invRow);
-  add('fb_trxrow', Object.assign({}, invRow, { handsZ: 6 }));
+  add('fb_trxrow', Object.assign({}, invRow, { handsZ: 10, pullbar: null, straps: { x: 110, y: -30 } }));
   add('fb_loopbandstandingchestpress', Object.assign({}, D.cable_press, { cable: null, band: true }));
   add('fb_burpee', standing({ target: { quadriceps: 1, chest: 2, abdominals: 2 }, period: 1600,
     a: { t: 0, ua: [170, 170], fa: [170, 170], th: [0, 0], sh: [0, 0], heel: 6 },
@@ -352,8 +354,8 @@
   add('wide_pulldown', seatedPD('cbar', 34));
   add('rev_pulldown', seatedPD('cbar', 14));
   add('vbar_pulldown', seatedPD('handle', 4));
-  add('wide_pullup', hang(34, 62, 14));
-  add('neg_pullup', Object.assign(hang(22, 46, 20), { period: 4200 })); D.neg_pullup = Object.assign({}, D.neg_pullup, { a: D.neg_pullup.b, b: D.neg_pullup.a });
+  add('wide_pullup', Object.assign(hang(34, 62, 14), { gripW: 46 }));
+  add('neg_pullup', Object.assign(hang(22, 46, 20), { period: 4200, gripW: 37 })); D.neg_pullup = Object.assign({}, D.neg_pullup, { a: D.neg_pullup.b, b: D.neg_pullup.a });
   add('dead_hang', Object.assign(hang(22, 22, 180), { period: 4000 })); D.dead_hang.b = Object.assign({}, D.dead_hang.a, { th: [10, 6], sh: [-32, -28] });
   add('db_pullover', { root: 'hip', at: [100, 126], bench: { x0: 30, x1: 118, top: 140 }, hold: 'goblet', handsZ: 4, cam: [0.25, 0.45, 0.86], target: { lats: 1, chest: 2, triceps: 2 },
     a: { t: -90, ua: [-180, -180], fa: [-180, -180], th: [62, 52], sh: [2, -4] },
@@ -373,7 +375,7 @@
   add('sl_db_hip_thrust', bridge(true, 'hipdb', true));
   add('frog_pump', Object.assign(bridge(false), { target: { glutes: 1 } })); D.frog_pump = Object.assign({}, D.frog_pump, { a: Object.assign({}, D.frog_pump.a, { labd: [46, 46], slabd: [10, 10], th: [110, 110], sh: [20, 20] }), b: Object.assign({}, D.frog_pump.b, { labd: [46, 46], slabd: [10, 10], th: [80, 80], sh: [10, 10] }) });
   // one arm at a time, the dumbbell crossing to the opposite chest (handsZ used to pin both hands at hip width, so it never crossed); seen from the front
-  copy('cross_hammer', 'hammer_curl', { handsZ: null, cam: FRONTCAM, b: { fabd: [-65, 0], fa: [150, 2] } });
+  copy('cross_hammer', 'hammer_curl', { handsZ: null, cam: FRONTCAM, alt: true, mocap: null, b: { fabd: [-62, -62], fa: [150, 150] } }); // v4.4: arms take turns, each dumbbell crossing toward the other shoulder
   copy('zottman_curl', 'db_curl', { target: { biceps: 1, forearms: 1 } });
   copy('db_squeeze_press', 'db_bench', { handsZ: 6 });
   add('db_woodchop', Object.assign({}, D.woodchop, { cable: null, hold: 'goblet' }));
@@ -418,9 +420,9 @@
   // bands: arms straight out in front, pull the band apart to a T
   add('band_pull_apart', standing({ band: 'hands', cam: FRONTCAM, target: { shoulders: 1, traps: 2, 'middle back': 2 },
     a: { ua: [88, 88], fa: [88, 88], abd: [4, 4] }, b: { ua: [88, 88], fa: [88, 88], abd: [78, 78], fabd: [78, 78] } }));
-  copy('band_curl', 'db_curl', { hold: null });
+  copy('band_curl', 'db_curl', { hold: null, band: 'feet', handsZ: 12 });
   copy('band_pushdown', 'rope_pushdown', { hold: null, cable: null });
-  copy('band_row', 'seated_cable_row', { hold: null, cable: null });
+  copy('band_row', 'seated_cable_row', { hold: null, cable: null, band: 'feet' });
   copy('ez_curl', 'bb_curl', { hold: 'cbar', handsZ: 12 }); // slim bar, no big plates
   copy('ez_skull', 'skullcrusher', { hold: 'cbar', handsZ: 9 });
   copy('trap_dl', 'fb_deadlift', { handsZ: 24, a: { t: 44, th: [70, 70], sh: [-30, -30] } }); // hips lower, chest taller than a straight-bar pull

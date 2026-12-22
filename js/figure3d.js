@@ -18,7 +18,7 @@
   const has = (id) => !!getDef(id);
   let T = null, loading = null, failed = false;
   const thumbs = {};
-  try { localStorage.removeItem('gfj.figthumbs.v8'); Object.assign(thumbs, JSON.parse(localStorage.getItem('gfj.figthumbs.v9') || '{}')); } catch (e) {}
+  try { localStorage.removeItem('gfj.figthumbs.v8'); localStorage.removeItem('gfj.figthumbs.v9'); Object.assign(thumbs, JSON.parse(localStorage.getItem('gfj.figthumbs.v10') || '{}')); } catch (e) {} // v10: v4.5 changed many poses and the 3D skin, so old saved pictures are redrawn
 
   // The real 3D Jake (models/jake_v3.glb, rigged), loaded only when that figure style is on. J3 = false if it failed.
   let J3 = null, j3loading = null;
@@ -164,6 +164,63 @@
   const FLAT_DROP = 1.7; // a flat hand's wrist sits this far below the hand joint (palm on the surface)
   const PAD = { ankle0: 5.5, ankle1: 5.5, knee0: 5.5, knee1: 5.5, hand0: 3.5, hand1: 3.5, mid: 3.5, elb0: 4.5, elb1: 4.5, hip: 12, sho: 13, head: 8.5, hipj0: 9, hipj1: 9 };
   const arr = (v, d) => (v == null ? [d, d] : Array.isArray(v) ? v : [v, v]);
+  // v4.4: two-bone arm reach. Keeps the upper arm and forearm lengths and bends the elbow on the same side it already bends.
+  function reach(sho, hand, elbWas) {
+    let d = sub(hand, sho), dl = len3(d);
+    const a = L.ua, b = L.fa, mx = a + b - 0.01;
+    if (dl > mx) { hand = add(sho, nrm(d), mx); d = sub(hand, sho); dl = mx; }
+    const u = nrm(d);
+    const x = (a * a - b * b + dl * dl) / (2 * dl), h = Math.sqrt(Math.max(0, a * a - x * x));
+    let pole = sub(elbWas, add(sho, u, dot(sub(elbWas, sho), u)));
+    if (len3(pole) < 1e-3) pole = v3(-u.y, u.x, 0);
+    return { elb: add(add(sho, u, x), nrm(pole), h), hand };
+  }
+  // v4.4: hands and whatever they hold stay outside the body. The chest, belly and thighs are solid:
+  // a bar, handle or hand that would pass through them is pushed out in front, and the arm re-reaches for it.
+  // With the hands as the anchor (pull-up bar, inverted row) that same push moves the body back instead.
+  const BODY = { chest: 12.5, back: 10.5, waist: 10.5, thigh: 9.5, clr: 4 };
+  function clearBody(def, J, F, T, TF, lat) {
+    const held = [0, 1].map((i) => !!(def.pullbar || def.straps || def.cable || def.band || (def.hold && !((def.hold === 'db1' || def.hold === 'kb1') && i === 1))));
+    if ((!held[0] && !held[1]) || def.hold === 'backbar') return; // a bar resting across the upper back is meant to touch
+    const both = held[0] && held[1] && !(def.hold === 'handle' && def.handsZ == null) && (def.pullbar || def.handsZ != null || ['bar', 'cbar', 'backbar', 'ezbar', 'rope', 'handle', 'ball', 'goblet', 'kbmid', 'landmine', 'wheel'].includes(def.hold));
+    // how far a point must move forward (along the chest-facing direction) to clear the torso
+    const torsoPush = (q, extra) => {
+      const r = sub(q, J.hip), u = dot(r, T) / L.torso, f = dot(r, TF), sd = Math.abs(dot(r, lat));
+      if (u < -0.15 || u > 1.12) return 0;
+      const half = 11 + 7 * sstep(0.25, 0.85, u); // hips narrower than the ribs
+      if (sd > half + extra) return 0;
+      const front = (u > 0.5 ? BODY.chest : BODY.waist) + extra;
+      const back = BODY.back + extra;
+      if (f >= front || f <= -back) return 0;
+      return f >= -1 ? front - f : -(back + f); // in front of the middle: out the front; behind it: out the back (negative = move back)
+    };
+    const thighPush = (q, extra) => {
+      let need = 0;
+      for (const i of [0, 1]) {
+        const a = J['hipj' + i], b = J['knee' + i], ab = sub(b, a), t0 = Math.max(0, Math.min(1, dot(sub(q, a), ab) / dot(ab, ab)));
+        const c = add(a, ab, t0), off = sub(q, c), R = BODY.thigh + extra;
+        if (len3(off) >= R) continue;
+        // move along TF until outside this thigh's round section
+        const along = dot(off, TF), perp2 = dot(off, off) - along * along;
+        if (perp2 >= R * R) continue;
+        need = Math.max(need, Math.sqrt(R * R - perp2) - along);
+      }
+      return need;
+    };
+    const push = (q, extra) => { const t = torsoPush(q, extra); return t < 0 ? t : Math.max(t, thighPush(q, extra)); };
+    const moved = [0, 0];
+    const big = (a, b) => (Math.abs(b) > Math.abs(a) ? b : a);
+    if (both) { const m = push(J.mid, BODY.clr); moved[0] = moved[1] = m; }
+    for (const i of [0, 1]) if (held[i]) moved[i] = big(moved[i], push(add(J['hand' + i], TF, moved[i]), BODY.clr) + moved[i]);
+    if (both) moved[0] = moved[1] = big(moved[0], moved[1]); // a shared bar moves as one piece
+    if (!moved[0] && !moved[1]) return;
+    for (const i of [0, 1]) {
+      if (!moved[i]) continue;
+      const r = reach(J['sho' + i], add(J['hand' + i], TF, moved[i]), J['elb' + i]);
+      J['elb' + i] = r.elb; J['hand' + i] = r.hand;
+    }
+    J.mid = v3((J.hand0.x + J.hand1.x) / 2, (J.hand0.y + J.hand1.y) / 2, (J.hand0.z + J.hand1.z) / 2);
+  }
   function solve3(def, p) {
     const J = {}, F = {};
     const t = p.t || 0, tw = p.tw || 0;
@@ -210,6 +267,13 @@
       F['foot' + i] = nrm(v3(ds.y, -ds.x, 0));
     }
     J.mid = v3((J.hand0.x + J.hand1.x) / 2, (J.hand0.y + J.hand1.y) / 2, (J.hand0.z + J.hand1.z) / 2);
+    // v4.4: hands locked to a bar at a fixed width (pull-ups): they stay put on the bar, the arms reach for them
+    if (def.gripW) {
+      for (let i = 0; i < 2; i++) { const r = reach(J['sho' + i], v3(J.mid.x, J.mid.y, (i === 0 ? 1 : -1) * def.gripW), J['elb' + i]); J['elb' + i] = r.elb; J['hand' + i] = r.hand; }
+      J.mid = v3((J.hand0.x + J.hand1.x) / 2, (J.hand0.y + J.hand1.y) / 2, 0);
+    }
+    if (!def.noClear) clearBody(def, J, F, T, TF, lat);
+    for (let i = 0; i < 2; i++) { F['ua' + i] = front(sub(J['elb' + i], J['sho' + i]), TF); F['fa' + i] = front(sub(J['hand' + i], J['elb' + i]), TF); }
     const keys = Object.keys(J);
     const move = (dx, dy) => keys.forEach((k) => (J[k] = v3(J[k].x + dx, J[k].y + dy, J[k].z)));
     const rotZ = (c, deg) => { const co = Math.cos(R(deg)), si = Math.sin(R(deg)); keys.forEach((k) => { const q = J[k], x = q.x - c.x, y = q.y - c.y; J[k] = v3(c.x + x * co - y * si, c.y + x * si + y * co, q.z); }); Object.keys(F).forEach((k) => { const q = F[k]; F[k] = v3(q.x * co - q.y * si, q.x * si + q.y * co, q.z); }); };
@@ -249,7 +313,9 @@
   }
 
   // Figure style: 'classic' grey mannequin or 'jake3d' (the real 3D Jake; the drawn cel-shaded Jake is only a fallback if the model can't load)
+  let forceStyle = null; // set only while drawing a preview of the other style
   function figStyle() {
+    if (forceStyle) return forceStyle;
     try { const v = localStorage.getItem('gfj.figstyle'); if (v) return v === 'jake' ? 'jake3d' : v; } catch (e) {} // the drawn Jake was retired; Jake is the 3D model now
     return window.Engine && Engine.S && Engine.S.profile && Engine.S.profile.name === 'Jake' ? 'jake3d' : 'classic';
   }
@@ -311,6 +377,104 @@
   const HAND_POSE = { fist: FIST, flat: FLAT, open: RELAX };
   const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
   // Each finger joint (bind pose, metres) with the axis it curls around: tips move toward the palm (the palm faces -y in the T-pose)
+  // v4.4: dual-quaternion skinning for the 3D Jake. Plain (linear) skinning averages the bone matrices, and two bones turned
+  // far apart average to a shrunken matrix: that is the thin, pinched shoulder when an arm goes overhead or twists.
+  // Here each bone's matrix is split into a stretch (in bind pose, about its own joint) and a rigid turn; the stretches are
+  // averaged as before and the turns are blended as unit dual quaternions, which keeps the skin's volume.
+  let DQ_ON = true, DQ_CUR = null; // v4.4.1: on. The elbow/wrist warping was two typos in the matrix inverse below (now fixed)
+  const DQ_GLSL = `
+uniform highp sampler2D dqTex; uniform float dqOn;
+vec4 dqT(int i, int k) { return texelFetch(dqTex, ivec2(i * 5 + k, 0), 0); }
+void dqBone(int i, float w, vec3 sv, vec4 r0, inout vec4 R, inout vec4 D, inout vec3 X) {
+  if (w <= 0.0) return;
+  vec4 r = dqT(i, 0), d = dqT(i, 1); if (dot(r, r0) < 0.0) { r = -r; d = -d; }
+  R += w * r; D += w * d;
+  vec4 a = dqT(i, 2), b = dqT(i, 3), c = dqT(i, 4); vec3 p = vec3(a.w, b.w, c.w), u = sv - p;
+  X += w * (p + vec3(dot(a.xyz, u), dot(b.xyz, u), dot(c.xyz, u)));
+}
+void dqBlend(vec3 sv, out vec4 R, out vec4 D, out vec3 X) {
+  R = vec4(0.0); D = vec4(0.0); X = vec3(0.0);
+  vec4 r0 = dqT(int(skinIndex.x), 0);
+  dqBone(int(skinIndex.x), skinWeight.x, sv, r0, R, D, X); dqBone(int(skinIndex.y), skinWeight.y, sv, r0, R, D, X);
+  dqBone(int(skinIndex.z), skinWeight.z, sv, r0, R, D, X); dqBone(int(skinIndex.w), skinWeight.w, sv, r0, R, D, X);
+  float l = max(length(R), 1e-6); R /= l; D /= l;
+}
+vec3 dqRot(vec4 R, vec3 x) { return x + 2.0 * cross(R.xyz, cross(R.xyz, x) + R.w * x); }
+vec3 dqMove(vec4 R, vec4 D, vec3 x) { return dqRot(R, x) + 2.0 * (R.w * D.xyz - D.w * R.xyz + cross(R.xyz, D.xyz)); }
+`;
+  function dqPatch(sh) {
+    sh.uniforms.dqTex = { get value() { return DQ_CUR; } };
+    sh.uniforms.dqOn = { get value() { return DQ_ON && DQ_CUR ? 1 : 0; } };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n#ifdef USE_SKINNING\n' + DQ_GLSL + '#endif\n')
+      .replace('#include <skinnormal_vertex>', `#ifdef USE_SKINNING
+if (dqOn > 0.5) { vec4 nR, nD; vec3 nX; dqBlend((bindMatrix * vec4(position, 1.0)).xyz, nR, nD, nX);
+  objectNormal = (bindMatrixInverse * vec4(dqRot(nR, (bindMatrix * vec4(objectNormal, 0.0)).xyz), 0.0)).xyz; } else {
+#include <skinnormal_vertex>
+}
+#endif`)
+      .replace('#include <skinning_vertex>', `#ifdef USE_SKINNING
+if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, qD; vec3 qX; dqBlend(sv, qR, qD, qX);
+  transformed = (bindMatrixInverse * vec4(dqMove(qR, qD, qX * ${J3_G.toFixed(1)}), 1.0)).xyz; } else {
+#include <skinning_vertex>
+}
+#endif`);
+  }
+  // per mesh, before it is drawn: turn this frame's bone matrices into a stretch + a dual quaternion each
+  let _dm, _dr, _dq, _dp, _dt; // made on first use (three.js loads later than this file)
+  function dqRender() {
+    const sk = this.skeleton; if (!sk) return;
+    if (!_dm) { _dm = new T.Matrix4(); _dr = new T.Matrix4(); _dq = new T.Quaternion(); _dp = new T.Vector3(); _dt = new T.Vector3(); }
+    sk.update();
+    let D = this.userData.dq;
+    if (!D) {
+      const N = sk.bones.length, data = new Float32Array(N * 5 * 4), tex = new T.DataTexture(data, N * 5, 1, T.RGBAFormat, T.FloatType);
+      tex.magFilter = tex.minFilter = T.NearestFilter;
+      D = this.userData.dq = { data, tex, N, piv: sk.boneInverses.map((m) => new T.Vector3().setFromMatrixPosition(m.clone().invert())) };
+    }
+    const G = J3_G, bm = sk.boneMatrices, out = D.data;
+    for (let i = 0; i < D.N; i++) {
+      _dm.fromArray(bm, i * 16);
+      const e = _dm.elements; // column-major
+      let m = [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]].map((x) => x / G); // M3 / G, columns
+      // polar decomposition: R = the nearest rotation (Higham iteration R <- (R + R^-T) / 2)
+      let r = m.slice();
+      // v4.4.1: the inverse had two typos (one cofactor and the determinant), so non-uniformly stretched bones got a wrong turn:
+      // that twisted the wrists and bulged the elbows. Also scaled, and run to convergence: the plain one needs dozens of steps when a bone is squashed or
+      // stretched hard (a folded-away hand is 0.02 / 95), and an unfinished R made the turn and the stretch disagree.
+      for (let it = 0; it < 40; it++) {
+        const [a, b, c, d, f, g2, h, k, l] = r; // columns: (a,b,c) (d,f,g2) (h,k,l)
+        const det = a * (f * l - g2 * k) - d * (b * l - c * k) + h * (b * g2 - c * f);
+        if (!(Math.abs(det) > 1e-30)) { r = [1, 0, 0, 0, 1, 0, 0, 0, 1]; break; }
+        // cofactor matrix in column order = det * R^-T
+        const C = [(f * l - g2 * k), -(d * l - h * g2), (d * k - h * f), -(b * l - c * k), (a * l - h * c), -(a * k - h * b), (b * g2 - c * f), -(a * g2 - d * c), (a * f - d * b)];
+        const n1 = Math.hypot(...r), n2 = Math.hypot(...C) / Math.abs(det), gm = Math.sqrt(n2 / n1);
+        let ch = 0;
+        r = r.map((x, j) => { const y = 0.5 * (gm * x + C[j] / (det * gm)); ch += Math.abs(y - x); return y; });
+        if (ch < 1e-9) break;
+      }
+      _dr.set(r[0], r[3], r[6], 0, r[1], r[4], r[7], 0, r[2], r[5], r[8], 0, 0, 0, 0, 1);
+      _dq.setFromRotationMatrix(_dr).normalize();
+      // stretch B = R^T (M3 / G), stored row by row with the joint position in w
+      const p = D.piv[i], o = i * 20;
+      for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
+        // (R^T m)[row][col] = sum_k R[k][row] * m[k][col]; column-major index of [k][c] is c*3+k
+        let v = 0; for (let k2 = 0; k2 < 3; k2++) v += r[row * 3 + k2] * m[col * 3 + k2];
+        out[o + 8 + row * 4 + col] = v;
+      }
+      out[o + 11] = p.x; out[o + 15] = p.y; out[o + 19] = p.z;
+      // rigid part: x -> R (G x) + t, with t = M(p) - G R p
+      _dp.copy(p).applyMatrix4(_dm); _dt.copy(p).applyMatrix4(_dr).multiplyScalar(G); _dp.sub(_dt);
+      const q = _dq, t = _dp;
+      out[o] = q.x; out[o + 1] = q.y; out[o + 2] = q.z; out[o + 3] = q.w;
+      out[o + 4] = 0.5 * (t.x * q.w + t.y * q.z - t.z * q.y);
+      out[o + 5] = 0.5 * (-t.x * q.z + t.y * q.w + t.z * q.x);
+      out[o + 6] = 0.5 * (t.x * q.y - t.y * q.x + t.z * q.w);
+      out[o + 7] = -0.5 * (t.x * q.x + t.y * q.y + t.z * q.z);
+    }
+    D.tex.needsUpdate = true;
+    DQ_CUR = D.tex;
+  }
   function prepFingers(q) {
     if (!q.RightHandIndex1 || !q.LeftHandThumb3) return null;
     const out = {}, palm = new T.Vector3(0, -1, 0);
@@ -418,11 +582,16 @@
     }
   }
   const JAKE = { skin: 0xd59a6f, tank: 0x16a184, shorts: 0x15171b, shoe: 0xf1f1ee, hair: 0x22160f, sock: 0xe8e8e4 };
+  // v4.4: two plain drawn figures anyone can pick. Same rig and moves as everyone else.
+  const BASIC = {
+    male: { skin: 0xc98d68, tank: 0x2f6fd6, shorts: 0x1e2228, shoe: 0x2a2e33, hair: 0x2a1c12, sock: 0xe8e8e4, eye: 0x2b1d14, clean: true },
+    female: { skin: 0xe0ac88, tank: 0xd24d7a, shorts: 0x1b1d22, shoe: 0xf1f1ee, hair: 0x5a3720, sock: 0xe8e8e4, eye: 0x5b3a1e, clean: true, long: true, legs: true, slim: 0.8 },
+  };
   const honestOn = () => { try { return localStorage.getItem('gfj.honest') === '1'; } catch (e) { return false; } };
   // ---------- hands: which way the palm faces for each exercise ----------
   // over = palms down/back (pronated), under = palms up/forward (supinated), neutral = palms facing each other, open = flat hand
   const GRIP = {
-    db_curl: 'under', bb_curl: 'under', cable_curl: 'under', incline_curl: 'under', conc_curl: 'under', chinup: 'under',
+    db_curl: 'under', bb_curl: 'under', cable_curl: 'under', ez_curl: 'under', band_curl: 'under', band_row: 'neutral', incline_curl: 'under', conc_curl: 'under', chinup: 'under',
     hammer_curl: 'neutral', rope_hammer_curl: 'neutral', neutral_pullup: 'neutral', dip: 'neutral', db_row: 'neutral', cs_db_row: 'neutral',
     db_bo_row: 'neutral', kb_gorilla_row: 'neutral', sa_cable_row: 'neutral', seated_cable_row: 'neutral', db_kickback: 'neutral', cable_kickback: 'neutral',
     db_fly: 'neutral', floor_fly: 'neutral', rear_delt_fly: 'neutral', db_oh_ext: 'neutral', landmine_press: 'neutral', kb_press: 'neutral',
@@ -562,6 +731,13 @@
     const clip = clipOf(def);
     const o = clip ? poseAt(def, ph) : poseAB(def, ease2(ph), (k) => ease2(ph - (LAG[k] || 0)));
     // hop: the body travels from pose a's spot to pose b's in an arc this high (box jump: up and over the box's edge)
+    if (def.alt && def.b) { // v4.4: the arms take turns: the second arm runs half a rep behind the first
+      // one arm does a whole rep while the other waits at the bottom, so the two weights never meet in the middle
+      const q0 = ph < 0.5 ? ph * 2 : 0, q1 = ph >= 0.5 ? (ph - 0.5) * 2 : 0;
+      const at = (q) => (clip ? poseAt(def, q) : poseAB(def, ease2(q), (k) => ease2(Math.max(0, q - (LAG[k] || 0)))));
+      const o0 = at(q0), o1 = at(q1);
+      Object.keys(o1).forEach((k) => { if (Array.isArray(o1[k]) && Array.isArray(o0[k])) o[k] = [o0[k][0], o1[k][1]]; });
+    }
     if (def.hop && !clip && o.at) o.at = [o.at[0], o.at[1] - def.hop * Math.sin(Math.PI * ease2(ph))];
     const upright = (def.root === 'ankle' || (def.ground || []).some((g) => /ankle/.test(g))) && !def.mat && !def.roll && !def.fit;
     if (!clip && upright && def.b) {
@@ -631,7 +807,9 @@
     const tg = {}; // v3.4: no muscle glow on the moving figure; the Target tab's front/back map shows what's worked
     const scene = new T.Scene();
     const j3 = style === 'jake3d' && !!J3; // falls back to the drawn Jake if the model didn't load
-    const jake = style === 'jake' || style === 'jake3d';
+    const basic = BASIC[style] || null;
+    const jake = style === 'jake' || style === 'jake3d' || !!basic; // the drawn look: toon shading and ink lines
+    const PAL = basic || JAKE;
     const mat = withGlow(jake ? new T.MeshToonMaterial({ vertexColors: true, gradientMap: rampTex() }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.08 }), jake ? 0.55 : 0.75);
     const dark = new T.MeshStandardMaterial({ color: 0x2b3138, roughness: 0.55, metalness: 0.3 });
     const pad = new T.MeshStandardMaterial({ color: 0x23282e, roughness: 0.7, metalness: 0.1 });
@@ -653,15 +831,17 @@
     const torsoW = (t, front) => [0.66 * (front && t > 0.55 && t < 0.98 ? 1.14 : 1), 0.95 + 0.62 * sstep(0.22, 0.86, t)];
     // colours: grey everywhere (classic), or Jake's skin/clothes
     const C = jake ? {
-      torso: (t) => (t > 0.965 ? JAKE.skin : JAKE.tank), skin: () => JAKE.skin,
-      th: (t) => (t < 0.58 ? JAKE.shorts : JAKE.skin), shorts: () => JAKE.shorts, shoe: () => JAKE.shoe, sock: () => JAKE.sock,
-      head: (x, y) => (y > 0.3 || (x < -0.25 && y > -0.35) ? JAKE.hair : JAKE.skin),
+      torso: (t) => (t > 0.965 ? PAL.skin : PAL.tank), skin: () => PAL.skin,
+      th: (t) => (PAL.legs || t < 0.58 ? PAL.shorts : PAL.skin), shorts: () => PAL.shorts, shoe: () => PAL.shoe, sock: () => PAL.sock,
+      sh: () => (PAL.legs ? PAL.shorts : PAL.skin),
+      head: (x, y) => (y > (PAL.long ? 0.2 : 0.3) || (x < (PAL.long ? -0.1 : -0.25) && y > (PAL.long ? -0.7 : -0.35)) ? PAL.hair : PAL.skin),
     } : {};
+    const DS = PAL.slim || 1; // shoulder size
     const TK = jake ? 0.55 : null; // on clothes/skin the red tints less; the glow does the work
     const G = {
       torso: partGeom('torso', tg, torsoW, C.torso, TK), neck: partGeom('neck', tg, null, C.skin, TK), ua: partGeom('ua', tg, null, C.skin, TK), fa: partGeom('fa', tg, null, C.skin, TK),
-      th: partGeom('th', tg, null, C.th, TK), sh: partGeom('sh', tg, null, C.skin, TK),
-      delt: blobGeom(9, 8.6, 8.8, tint(tg.delts), null, C.skin, TK), elbow: blobGeom(4.5, 4.5, 4.5, null, null, C.skin), knee: blobGeom(5.4, 5.4, 5.4, null, null, C.skin),
+      th: partGeom('th', tg, null, C.th, TK), sh: partGeom('sh', tg, null, C.sh, TK),
+      delt: blobGeom(9 * DS, 8.6 * DS, 8.8 * DS, tint(tg.delts), null, C.skin, TK), elbow: blobGeom(4.5, 4.5, 4.5, null, null, C.skin), knee: blobGeom(5.4, 5.4, 5.4, null, null, C.sh || C.skin),
       pelvis: blobGeom(11.5, 10, 15, tint(tg.glutes), (x, y) => sstep(0.05, -0.45, x) * sstep(0.5, -0.1, y), C.shorts, TK),
       head: blobGeom(7.4, 9, 7.2, null, null, C.head), chin: blobGeom(4.6, 4.2, 5.4, null, null, C.skin), hand: blobGeom(3.3, 4.8, 2.4, null, null, C.skin), thumb: blobGeom(1.4, 2.6, 1.4, null, null, C.skin),
       foot: blobGeom(3.2, 8.6, 4.1, null, null, C.shoe),
@@ -677,7 +857,7 @@
     };
     { // hands with fingers, closed around whatever is held
       const grip = gripFor(id, def);
-      const hm = j3 ? new T.MeshStandardMaterial({ color: 0xc69a80, roughness: 0.9 }) : jake ? new T.MeshToonMaterial({ color: JAKE.skin, gradientMap: rampTex() }) : new T.MeshStandardMaterial({ color: BASE, roughness: 0.36, metalness: 0.08 });
+      const hm = j3 ? new T.MeshStandardMaterial({ color: 0xc69a80, roughness: 0.9 }) : jake ? new T.MeshToonMaterial({ color: PAL.skin, gradientMap: rampTex() }) : new T.MeshStandardMaterial({ color: BASE, roughness: 0.36, metalness: 0.08 });
       const closed = grip !== 'open', flat = plantedHands(def);
       const hands = [makeHand(hm, closed && !flat[0]), makeHand(hm, closed && !flat[1])];
       P.flat = flat;
@@ -700,33 +880,37 @@
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPalm;').replace('#include <map_fragment>', '#include <map_fragment>\n  { vec3 c = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.78)); float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); float red = smoothstep(0.02, 0.18, c.r - c.b) * smoothstep(0.0, 0.1, c.r - c.g); c = mix(c, vec3(l) * vec3(1.18, 0.98, 0.84), 0.4 * red);'
           + ' vec3 skin = vec3(0.80, 0.60, 0.49) * (0.82 + 0.45 * smoothstep(0.08, 0.5, l)); c = mix(c, skin, 0.85 * vPalm * smoothstep(0.55, 0.3, l)); diffuseColor.rgb = c; }'); // v3.6: palms / inner forearms up to skin tone
       };
+      { const base = mm.onBeforeCompile; mm.onBeforeCompile = function (sh) { base(sh); dqPatch(sh); }; }
       sm.material = mm;
       root.traverse((o) => { if (o.isSkinnedMesh && o !== sm) { let hm = J3.mats[o.name]; if (!hm) { hm = J3.mats[o.name] = mm.clone(); hm.map = o.material.map; hm.onBeforeCompile = mm.onBeforeCompile; } o.material = hm; o.frustumCulled = false; } }); // his head is its own part with its own texture
-      root.traverse((o) => { if (o.isSkinnedMesh) { J3.keep.add(o.geometry); J3.keep.add(o.material); } });
+      root.traverse((o) => { if (o.isSkinnedMesh) { J3.keep.add(o.geometry); J3.keep.add(o.material); o.onBeforeRender = dqRender; } });
       const bones = {}; sm.skeleton.bones.forEach((b) => { b.matrixWorldAutoUpdate = false; bones[b.name] = b; });
       j3s = { root, sm, bones };
       Object.keys(P).forEach((k) => { if (k !== 'hand' && k !== 'grip') [].concat(P[k]).forEach((o) => { o.visible = false; }); });
       if (J3.fingers) { // v3.6: his own hands instead of the primitive ones
         const one = def.hold === 'db1' || def.hold === 'kb1'; // the free hand of a one-arm lift is empty
-        P.real = [0, 1].map((i) => (P.flat[i] ? 'flat' : P.grip === 'open' || (one && i === 1) ? 'open' : 'fist'));
+        P.real = [0, 1].map((i) => (P.flat[i] ? 'flat' : one && i === 1 && def.freeHand ? def.freeHand : P.grip === 'open' || (one && i === 1) ? 'open' : 'fist'));
         P.hand.forEach((o) => { o.visible = false; });
       }
     }
     if (jake && !j3) { // face: eyes, brows, nose, the mustache
-      const fm = new T.MeshToonMaterial({ color: JAKE.hair, gradientMap: rampTex() });
-      const nm = withGlow(new T.MeshToonMaterial({ color: JAKE.skin, gradientMap: rampTex() }), 0);
+      const fm = new T.MeshToonMaterial({ color: PAL.hair, gradientMap: rampTex() });
+      const em = new T.MeshToonMaterial({ color: PAL.eye || PAL.hair, gradientMap: rampTex() });
+      const nm = withGlow(new T.MeshToonMaterial({ color: PAL.skin, gradientMap: rampTex() }), 0);
       const sg = (r) => new T.SphereGeometry(r, 12, 10);
       P.face = {
-        eye0: new T.Mesh(sg(1.05), fm), eye1: new T.Mesh(sg(1.05), fm),
+        eye0: new T.Mesh(sg(1.05), em), eye1: new T.Mesh(sg(1.05), em),
         brow0: new T.Mesh(new T.CapsuleGeometry(0.55, 2.4, 4, 8), fm), brow1: new T.Mesh(new T.CapsuleGeometry(0.55, 2.4, 4, 8), fm),
         nose: new T.Mesh(sg(1.25), nm), stache: new T.Mesh(new T.CapsuleGeometry(1.05, 4.6, 4, 10), fm),
       };
+      if (PAL.clean) { P.face.stache.visible = false; P.face.brow0.scale.set(0.8, 1, 0.8); P.face.brow1.scale.set(0.8, 1, 0.8); }
+      if (PAL.long) { const pt = new T.Mesh(new T.CapsuleGeometry(2.6, 9, 6, 12), fm); pt.add(new T.Mesh(pt.geometry, ink())); P.face.tail = pt; }
       Object.values(P.face).forEach((m) => rig.add(m));
     }
     // ---- hidden "honest" mode: a small dangling part on a spring (hero view only) ----
     let honest = null;
-    if (honestOn()) {
-      const skin = j3 ? new T.MeshStandardMaterial({ color: 0xc4845e, roughness: 0.8 }) : jake ? new T.MeshToonMaterial({ color: JAKE.skin, gradientMap: rampTex() }) : new T.MeshStandardMaterial({ color: BASE, roughness: 0.36, metalness: 0.08 });
+    if (honestOn() && !basic) {
+      const skin = j3 ? new T.MeshStandardMaterial({ color: 0xc4845e, roughness: 0.8 }) : jake ? new T.MeshToonMaterial({ color: PAL.skin, gradientMap: rampTex() }) : new T.MeshStandardMaterial({ color: BASE, roughness: 0.36, metalness: 0.08 });
       const shaft = new T.Mesh(new T.BufferGeometry(), skin);
       const tipM = new T.Mesh(new T.SphereGeometry(2.75, 18, 14), skin);
       const b0 = new T.Mesh(new T.SphereGeometry(2.9, 16, 12), skin), b1 = new T.Mesh(new T.SphereGeometry(2.9, 16, 12), skin);
@@ -841,6 +1025,10 @@
     }
     if (h === 'handle' && !sepHandles) { props.handle = cyl(1.6, 12, iron, 12); props.handle.rotation.x = Math.PI / 2; scene.add(props.handle); }
     if (sepHandles) { const hd = () => { const o = cyl(1.6, 11, iron, 12); scene.add(o); return o; }; props.hand2 = [hd(), symArms ? hd() : null]; }
+    if (def.straps) { // v4.4: suspension trainer: two straps from one anchor overhead, a handle in each hand
+      const sm = new T.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.8 }), hm2 = new T.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.5 });
+      props.straps = [strand(0.9, sm), strand(0.9, sm), strand(1.7, hm2), strand(1.7, hm2)];
+    }
     if (def.band) { const bm = new T.MeshStandardMaterial({ color: 0x3f7fd0, roughness: 0.7 }); props.band = [strand(1.1, bm), strand(1.1, bm), strand(1.1, bm)]; }
     // soft contact shadow
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
@@ -896,6 +1084,10 @@
       P.face.nose.position.copy(at(7.6, -0.4, 0));
       place(P.face.stache, add(add(add(J.head, fw, 7.3), hdir, -2.7), sd, -2.4), add(add(add(J.head, fw, 7.3), hdir, -2.7), sd, 2.4));
       P.face.stache.position.copy(at(7.3, -2.7, 0));
+      if (P.face.tail) { // ponytail: from the back of the head, hanging along the neck
+        const a = add(add(J.head, fw, -6.6), hdir, 3.2), b = add(add(J.head, fw, -8.4), hdir, -9.5);
+        place(P.face.tail, a, b); P.face.tail.position.copy(W3(add(add(J.head, fw, -7.5), hdir, -3.2)));
+      }
     }
     for (let i = 0; i < 2; i++) {
       const sho = J['sho' + i], elb = J['elb' + i], hand = J['hand' + i];
@@ -1026,10 +1218,18 @@
       R.knot.position.copy(W3(knot));
       [J.hand0, J.hand1].forEach((hd, i) => { const end = add(hd, nrm(sub(hd, knot)), 4); seg(R.strands[i], knot, end); R.ends[i].position.copy(W3(end)); });
     }
+    if (props.straps) {
+      const A = v3(def.straps.x, def.straps.y, 0);
+      [0, 1].forEach((i) => { const h = J['hand' + i], sg = i === 0 ? 1 : -1; seg(props.straps[i], A, add(h, v3(0, -2.5, 0))); seg(props.straps[2 + i], add(h, v3(0, 0, -5.5 * sg)), add(h, v3(0, 0, 5.5 * sg))); });
+    }
     if (props.band) { // loop band: from one hand, around the upper back, to the other
       if (def.band === 'hands') { // held straight between the hands (pull-apart)
         const m0 = { x: J.hand0.x * 2 / 3 + J.hand1.x / 3, y: J.hand0.y * 2 / 3 + J.hand1.y / 3, z: J.hand0.z * 2 / 3 + J.hand1.z / 3 }, m1 = { x: J.hand0.x / 3 + J.hand1.x * 2 / 3, y: J.hand0.y / 3 + J.hand1.y * 2 / 3, z: J.hand0.z / 3 + J.hand1.z * 2 / 3 };
         seg(props.band[0], J.hand0, m0); seg(props.band[1], m0, m1); seg(props.band[2], m1, J.hand1);
+      } else if (def.band === 'feet') { // v4.4: looped under the soles (standing curl) or round the feet (seated row), up to each hand
+        const sole = (i) => add(J['ankle' + i], nrm(sub(J['ankle' + i], J['knee' + i])), 6.5);
+        const f0 = sole(0), f1 = sole(1);
+        seg(props.band[0], J.hand0, f0); seg(props.band[1], f0, f1); seg(props.band[2], f1, J.hand1);
       } else {
       const b0 = add(add(J.sho0, F.torso, -9), tdir, -4), b1 = add(add(J.sho1, F.torso, -9), tdir, -4);
       seg(props.band[0], J.hand0, b0); seg(props.band[1], b0, b1); seg(props.band[2], b1, J.hand1);
@@ -1129,7 +1329,18 @@
   // Pictures wait while you scroll or touch the screen, and while a moving figure is showing.
   ['scroll', 'touchstart', 'touchmove', 'pointerdown', 'wheel'].forEach((t) => document.addEventListener(t, () => { touchedAt = performance.now(); }, { capture: true, passive: true }));
   const busy = () => performance.now() - touchedAt < 300 || !!(hero && hero.el && hero.el.isConnected);
-  function snap(id, k, size) {
+  // v4.4: a short turntable of one style (Setup page preview). Frames are JPEG data URLs.
+  function turntable(style, id, n, size) {
+    return load().then(() => {
+      const out = [];
+      forceStyle = style;
+      try {
+        for (let i = 0; i < n; i++) out.push(snap(id, 0.5 + 0.5 * Math.sin((i / n) * Math.PI * 4), size, (i / n) * Math.PI * 2));
+      } finally { forceStyle = null; }
+      return out;
+    });
+  }
+  function snap(id, k, size, yaw) {
     if (!thumbR) {
       thumbR = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
       thumbR.setClearColor(0x1f252c, 1);
@@ -1138,7 +1349,7 @@
     }
     thumbR.setPixelRatio(1); thumbR.setSize(size, size, false);
     const s = build(id);
-    frameCam(thumbCam, size > 200 ? s.view : s.mini, 1, s.def.cam);
+    frameCam(thumbCam, size > 200 ? s.view : s.mini, 1, s.def.cam, yaw || 0);
     if (s.honest) s.honest.all.forEach((m) => (m.visible = false));
     pose(s, k == null ? 1 : k);
     if (s.honest) s.honest.all.forEach((m) => (m.visible = m !== s.honest.pond));
@@ -1158,7 +1369,7 @@
         if (!hero || hero.id !== id) dispose(id);
         window.dispatchEvent(new CustomEvent('figthumbs', { detail: id }));
       }
-      if (unsaved && (unsaved >= 12 || !want.size)) { unsaved = 0; try { localStorage.setItem('gfj.figthumbs.v9', JSON.stringify(thumbs)); } catch (e) {} }
+      if (unsaved && (unsaved >= 12 || !want.size)) { unsaved = 0; try { localStorage.setItem('gfj.figthumbs.v10', JSON.stringify(thumbs)); } catch (e) {} }
       if (want.size) thumbJob = setTimeout(runThumbs, 40);
       else if (thumbR) { thumbR.dispose(); thumbR.forceContextLoss(); thumbR = null; } // all drawn: give its memory back
     }).catch(() => {});
@@ -1178,9 +1389,11 @@
     warm() {},
     _solve: (id, k) => { const d = getDef(id); return d ? solve3(d, poseAt(d, k)).J : null; },
     snap: (id, k, size) => load().then(() => snap(id, k, size || 300)), // debugging / previews
+    turntable,
     live: (id, ph, now) => poseLive(getDef(id), ph, now || 0), // the polished pose at a phase (debugging / previews)
     style: figStyle,
     setStyle(v) { try { localStorage.setItem('gfj.figstyle', v); } catch (e) {} Object.keys(scenes).forEach((k) => { const sc = scenes[k], keep = (J3 && J3.keep) || new Set(); sc.scene.traverse((o) => { if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose(); }); delete scenes[k]; }); if (hero) { hero.id = null; hero.el = null; } },
+    setDQ(on) { DQ_ON = !!on; }, // v4.4: dual-quaternion skinning on/off (for before/after checks)
     setHonest(on) { try { localStorage.setItem('gfj.honest', on ? '1' : '0'); } catch (e) {} Object.keys(scenes).forEach((id) => { if (!hero || hero.id !== id) dispose(id); }); if (hero && hero.id) { const id = hero.id; dispose(id); hero.id = null; hero.el = null; } },
   };
 })();

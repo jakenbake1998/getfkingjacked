@@ -109,7 +109,7 @@
     if (ui.tab === 'today') E.S.current ? renderSession() : renderPreview();
     else if (ui.tab === 'log') renderLog();
     else if (ui.tab === 'progress') renderProgress();
-    else renderBody();
+    else { renderBody(); startFigPrev(); }
     renderTimer();
     renderDetail();
   }
@@ -266,12 +266,28 @@
       ${addonBanner(plan)}
       ${avoidNote(plan.day)}
       ${stepCard()}
-      ${order.length > 1 ? `<div class="chips" style="margin-top:16px">${order.map((k) => `<button class="chip ${plan.day === k ? 'on' : ''}" data-act="pickday" data-k="${k}">${DAYS[k].name}</button>`).join('')}</div>` : ''}
+      ${order.length > 1 ? dayPicker(order, plan.day) : ''}
       ${plan.items.map((it, i) => previewCard(it, i)).join('')}
       <div class="cta-dock"><button class="btn-main" data-act="start">Start workout</button></div>`;
   }
   const ROLE = { heavy: 'Heavy', speed: 'Speed', weak: 'Weak point', size: 'Size' };
   const roleTag = (it) => (it.addon && ROLE[it.role] ? `<span class="role-tag">${it.deload ? 'Easy' : ROLE[it.role]}</span> ` : '');
+  // v4.4: the day picker. Equal cards, each with when you last did that day, so you know which one is next.
+  function lastDoneOf(day) {
+    for (let k = E.S.history.length - 1; k >= 0; k--) if (E.S.history[k].day === day) return new Date(E.S.history[k].date);
+    return null;
+  }
+  function agoText(d) {
+    if (!d) return 'Not done yet';
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0); const d0 = new Date(d); d0.setHours(0, 0, 0, 0);
+    const n = Math.round((t0 - d0) / 864e5);
+    return n <= 0 ? 'Done today' : n === 1 ? 'Last: yesterday' : 'Last: ' + fmtDate(d, { month: 'short', day: 'numeric' });
+  }
+  function dayPicker(order, cur) {
+    const next = E.nextDayType ? E.nextDayType() : null;
+    return `<div class="day-pick" style="--n:${order.length}" role="group" aria-label="Pick today’s workout">${order.map((k) => { const d = lastDoneOf(k); return `<button class="dp ${cur === k ? 'on' : ''}" data-act="pickday" data-k="${k}" aria-pressed="${cur === k}">
+      ${k === next ? '<span class="dp-next">Up next</span>' : ''}<b>${esc(DAYS[k].name)}</b><small>${esc(agoText(d))}</small></button>`; }).join('')}</div>`;
+  }
   function previewCard(it, i) {
     const ex = E.exInfo(it.ex);
     const note = E.S.notes[it.ex];
@@ -1062,6 +1078,39 @@
     box: '<path d="M8 17l16-8 16 8v19l-16 8-16-8z"/><path d="M8 17l16 8 16-8M24 25v19"/>',
     abwheel: '<circle cx="24" cy="27" r="12"/><circle cx="24" cy="27" r="3"/><path d="M3 27h9M36 27h9"/>',
   });
+  // v4.4: spinning previews of both figure styles on the Setup page (drawn once, then flipped through like a flipbook)
+  const figPrev = {};
+  let figPrevTimer = null;
+  function startFigPrev() {
+    const els = [...document.querySelectorAll('[data-prev]')];
+    if (!els.length || !window.Figure3D || !Figure3D.turntable || Figure3D.failed) return;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    els.forEach((el) => {
+      const k = el.dataset.prev;
+      const show = (fr) => { if (!el.firstChild) { const im = new Image(); im.alt = ''; el.appendChild(im); } el.firstChild.src = fr[0]; el._fr = fr; };
+      if (figPrev[k]) show(figPrev[k]);
+      else if (!figPrev[k + '_busy']) { figPrev[k + '_busy'] = 1; setTimeout(() => Figure3D.turntable(k, 'db_shoulder_press', still ? 1 : 36, 240).then((fr) => { figPrev[k] = fr; document.querySelectorAll(`[data-prev="${k}"]`).forEach((e) => show(fr)); }).catch(() => {}), ({ classic: 50, male: 250, female: 450 }[k] || 700)); }
+    });
+    if (figPrevTimer || still) return;
+    let i = 0;
+    figPrevTimer = setInterval(() => {
+      const live = [...document.querySelectorAll('[data-prev]')];
+      if (!live.length) { clearInterval(figPrevTimer); figPrevTimer = null; return; }
+      i++;
+      live.forEach((el) => { if (el._fr && el.firstChild) el.firstChild.src = el._fr[i % el._fr.length]; });
+    }, 90);
+  }
+  // v4.4: Setup page sections fold up; ui.suOpen remembers which are open
+  const DD_IC = {
+    sliders: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>',
+    dumbbell: '<svg viewBox="0 0 24 24"><path d="M7 12h10M4.5 9v6M7 7.5v9M17 7.5v9M19.5 9v6"/></svg>',
+    person: '<svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="2.6"/><path d="M12 9.5v6M8 21l4-5.5 4 5.5M6.5 12.5l5.5-2 5.5 2"/></svg>',
+    folder: '<svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
+  };
+  const ddOpen = (k) => !!(ui.suOpen && ui.suOpen[k]);
+  // opens a section box; the caller closes it with '</div>' after the (optional) body
+  const ddHead = (k, title, sum, ic, force) => { const o = ddOpen(k) || !!force; return `<div class="dd ${o ? 'open' : ''}"><button class="dd-h" data-act="suopen" data-k="${k}" aria-expanded="${o}"><span class="dd-ic">${DD_IC[ic] || ''}</span><span class="dd-t"><b>${esc(title)}</b><small>${esc(sum)}</small></span><svg class="dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>`; };
   function renderBody() {
     const S = E.S;
     const P = S.profile;
@@ -1071,9 +1120,10 @@
     const rec = E.GROUPS.map((g) => recAll.find((r) => r.group === g) || { group: g, pct: 100 }).sort((x, y) => x.pct - y.pct);
     const bw = E.bodyweight();
     if (ui.bodyView === 'setup') { // v3.6: settings you set once live on their own page, off the Body page
-      app.innerHTML = `<div class="top"><div><button class="back-link" data-act="bodyview" data-k="">‹ Body</button><h1>Setup</h1></div></div>
+      app.innerHTML = `<div class="top"><div><button class="back-link" data-act="bodyview" data-k="">‹ Body</button><h1>Settings</h1></div></div>
       <h2>Your plan</h2>
-      ${(() => { const cur = { goal: P.goal, split: P.split, minutes: S.settings.minutes, stepGoal: P.stepGoal }; const D = Object.assign({}, cur, ui.planDraft || {}); const dirty = Object.keys(D).some((k) => D[k] !== cur[k]); const ch = (k, v) => (D[k] === v ? 'on' : '') + (D[k] === v && cur[k] !== v ? ' pending' : ''); const pp = planFor(P.place || (S.settings.equipment.barbell ? 'gym' : 'home'), D.goal, D.split); const rv = ui.suPlanKey !== pp.key; ui.suPlanKey = pp.key; return `${planCard(pp, { reveal: rv && dirty, addons: S.addons, tags: [D.minutes + ' min', dirty ? 'Not saved yet' : ''] })}<div class="card plan-box ${dirty ? 'dirty' : ''}">
+      ${(() => { const cur = { goal: P.goal, split: P.split, minutes: S.settings.minutes, stepGoal: P.stepGoal }; const D = Object.assign({}, cur, ui.planDraft || {}); const dirty = Object.keys(D).some((k) => D[k] !== cur[k]); const ch = (k, v) => (D[k] === v ? 'on' : '') + (D[k] === v && cur[k] !== v ? ' pending' : ''); const pp = planFor(P.place || (S.settings.equipment.barbell ? 'gym' : 'home'), D.goal, D.split); const rv = ui.suPlanKey !== pp.key; ui.suPlanKey = pp.key; const sum = [GOALS[D.goal] ? GOALS[D.goal].name : '', SPLITS[D.split] ? SPLITS[D.split].name : '', D.minutes + ' min', D.stepGoal ? D.stepGoal.toLocaleString() + ' steps' : 'No step goal'].filter(Boolean).join(', ');
+        return `${planCard(pp, { reveal: rv && dirty, addons: S.addons, tags: [D.minutes + ' min', dirty ? 'Not saved yet' : ''] })}${ddHead('plan', 'Plan settings', dirty ? 'Changed, not saved yet' : sum, 'sliders', dirty)}${ddOpen('plan') || dirty ? `<div class="plan-box dd-b dd-pad ${dirty ? 'dirty' : ''}">
         <div class="lbl">Goal</div>
         <div class="chips">${Object.keys(GOALS).map((k) => `<button class="chip ${ch('goal', k)}" data-act="plandraft" data-k="goal" data-v="${k}">${GOALS[k].name}</button>`).join('')}</div>
         <div class="lbl">Weekly plan</div>
@@ -1082,40 +1132,40 @@
         <div class="chips">${[30, 40, 45, 60, 75, 90].map((m) => `<button class="chip ${ch('minutes', m)}" data-act="plandraft" data-k="minutes" data-v="${m}">${m} min</button>`).join('')}</div>
         <div class="lbl">Daily step goal</div>
         <div class="chips">${[0, 6000, 8000, 10000, 12000].map((n) => `<button class="chip ${ch('stepGoal', n)}" data-act="plandraft" data-k="stepGoal" data-v="${n}">${n ? n.toLocaleString() : 'Off'}</button>`).join('')}</div>
-        ${dirty ? `<div class="plan-save"><button class="btn-main" data-act="plansave">Save changes</button><button class="btn-link" data-act="planundo">Undo</button></div>` : ''}`; })()}
+        ${dirty ? `<div class="plan-save"><button class="btn-main" data-act="plansave">Save changes</button><button class="btn-link" data-act="planundo">Undo</button></div>` : ''}
         <button class="pull-tab" data-act="methodinfo"><span class="pt-grab"></span><span class="pt-row"><span>How weights and reps are picked</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"/></svg></span></button>
-      </div>
+      </div>` : ''}</div>`; })()}
 
-      <h2>Add-ons</h2>
-      <div class="sub" style="margin:-6px 4px 10px">Stack a method on top of your plan. Off goes straight back to the normal plan.</div>
-      ${addonCards(S.addons, 'addon')}
+      <h2 class="dd-group">Training</h2>
+      ${(() => { const on = Object.keys(ADDONS).filter((k) => S.addons && S.addons[k]).map((k) => ADDONS[k].name); return ddHead('addons', 'Add-ons', on.length ? on.join(', ') + ' on' : 'None on', 'plus') + (ddOpen('addons') ? `<div class="dd-b dd-pad"><div class="sub" style="margin:0 2px 12px">Stack a method on top of your plan. Off goes straight back to the normal plan.</div>${addonCards(S.addons, 'addon')}</div>` : '') + '</div>'; })()}
 
-      <h2>Equipment</h2>
+      ${ddHead('equip', 'Equipment', EQUIPMENT.filter((e) => S.settings.equipment[e.id]).length + ' of ' + EQUIPMENT.length + ' picked', 'dumbbell')}${ddOpen('equip') ? `<div class="dd-b dd-pad">
       ${eqGrid(S.settings.equipment, 'eq')}
       ${S.settings.equipment.dumbbell ? (() => { const pairs = S.settings.dbMode === 'pairs' || (S.settings.dumbbells && S.settings.dumbbells.length); const max = S.settings.rackMax || 100; return `<div class="lbl" style="margin:16px 4px 8px">Dumbbells</div>
       <div class="seg seg2"><button class="${pairs ? '' : 'on'}" data-act="dbmode" data-k="rack">Gym rack</button><button class="${pairs ? 'on' : ''}" data-act="dbmode" data-k="pairs">Only certain pairs</button></div>
       ${pairs ? `<div class="card"><div class="sub" style="margin-bottom:10px">Tap each pair you own (lb). Weights only go up through these.</div>${dbGrid(S.settings.dumbbells || [], 'dbown')}</div>`
         : `<div class="card"><div class="rack-line"><b>2.5 – 25 lb</b><span>in 2.5 lb steps</span></div><div class="rack-line"><b>30 – ${max} lb</b><span>in 5 lb steps</span></div>
-          <div class="lbl" style="margin-top:12px">Heaviest pair</div><div class="chips">${[50, 75, 100, 120, 150].map((m) => `<button class="chip ${max === m ? 'on' : ''}" data-act="rackmax" data-k="${m}">${m} lb</button>`).join('')}</div></div>`}`; })() : ''}
+          <div class="lbl" style="margin-top:12px">Heaviest pair</div><div class="chips">${[50, 75, 100, 120, 150].map((m) => `<button class="chip ${max === m ? 'on' : ''}" data-act="rackmax" data-k="${m}">${m} lb</button>`).join('')}</div></div>`}`; })() : ''}</div>` : ''}</div>
 
-      <h2>Exercise figure</h2>
-      ${(() => { const st = window.Figure3D && Figure3D.style ? Figure3D.style() : 'classic'; return `<div class="seg seg2"><button class="${st === 'classic' ? 'on' : ''}" data-act="figstyle" data-k="classic">Classic</button><button class="${st === 'jake3d' ? 'on' : ''}" data-act="figstyle" data-k="jake3d">Jake</button></div>
-      <div class="sub" style="margin:-6px 4px 0">${st === 'jake3d' ? 'The real 3D you, built from your character sheet.' : 'Plain grey figure with the worked muscles lit up.'}</div>`; })()}
+      <h2 class="dd-group">App</h2>
+      ${(() => { const st = window.Figure3D && Figure3D.style ? Figure3D.style() : 'classic'; return ddHead('figure', 'Exercise figure', { jake3d: 'Jake', jake: 'Jake', classic: 'Classic', male: 'Basic male', female: 'Basic female' }[st] || 'Classic', 'person'); })()}${ddOpen('figure') ? `<div class="dd-b dd-pad">
+      ${(() => { const st = window.Figure3D && Figure3D.style ? Figure3D.style() : 'classic'; const opt = (k, n, d) => `<button class="fig-opt ${st === k ? 'on' : ''}" data-act="figstyle" data-k="${k}" aria-pressed="${st === k}"><span class="fig-prev" data-prev="${k}"></span><b>${n}</b><small>${d}</small><span class="tile-check"></span></button>`;
+        return `<div class="fig-opts">${opt('jake3d', 'Jake', 'The real 3D you')}${opt('classic', 'Classic', 'Grey figure, worked muscles lit up')}${opt('male', 'Basic male', 'Drawn guy, blue tank')}${opt('female', 'Basic female', 'Brown hair, brown eyes')}</div>`; })()}</div>` : ''}</div>
 
-      <h2>Your data</h2>
-      <div class="sub">Everything is saved on this phone only. Back it up now and then.</div>
+      ${ddHead('data', 'Your data', 'Import, export and backups', 'folder')}${ddOpen('data') ? `<div class="dd-b dd-pad">
+      <div class="sub" style="margin:0 2px 4px">Everything is saved on this phone only. Back it up now and then.</div>
       <button class="btn-quiet" data-act="importfb">Import workout history</button>
       <div class="sub" style="margin:6px 4px 0;font-size:13px">From Fitbod, Strong, Hevy, JEFIT, FitNotes or any CSV with date, exercise, weight and reps.</div>
       <button class="btn-quiet" data-act="exportcsv">Export all workouts (CSV)</button>
       <button class="btn-quiet" data-act="export">Save a backup</button>
       <button class="btn-quiet" data-act="importbk">Restore a backup</button>
-      <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button>
+      <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.3</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.5</div>`;
       return;
     }
-    app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Setup: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Setup</button></div>
+    app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Settings: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button></div>
 
       <h2>Muscle recovery <button class="info-btn inline" data-act="recinfo" aria-label="How recovery is estimated">i</button></h2>
       <div class="card">${rec.map((r) => `<div class="rec-row"><span class="rec-g">${r.group}</span><div class="track"><div class="fill ${r.pct >= 90 ? 'met' : r.pct < 50 ? 'low' : ''}" style="width:${r.pct}%"></div></div><span class="rec-p">${r.pct}%</span><small>${r.pct >= 90 ? 'Ready' : 'Trained ' + (r.hoursAgo < 24 ? r.hoursAgo + ' h ago' : Math.round(r.hoursAgo / 24) + ' d ago')}</small></div>`).join('')}</div>
@@ -1166,7 +1216,7 @@
   function nextLabel(c, i, j) {
     const it = c.items[i];
     const nj = it.sets.findIndex((s, k) => k > j && !s.done);
-    if (nj >= 0) return E.exInfo(it.ex).name + ', set ' + (nj + 1);
+    if (nj >= 0) return E.exInfo(it.ex).name + (it.sets[nj].warm ? ', warm-up' : ', set ' + (it.sets.slice(0, nj + 1).filter((s) => !s.warm).length)); // warm-ups aren't counted in the set number
     const ni = c.items.findIndex((x, k) => k > i && x.sets.some((s) => !s.done));
     if (ni >= 0) return E.exInfo(c.items[ni].ex).name;
     const anyLeft = c.items.findIndex((x) => x.sets.some((s) => !s.done));
@@ -1223,7 +1273,7 @@
         if (ui.verTaps.length >= 5) { ui.verTaps = []; const on = localStorage.getItem('gfj.honest') !== '1'; if (window.Figure3D && Figure3D.setHonest) Figure3D.setHonest(on); else localStorage.setItem('gfj.honest', on ? '1' : '0'); toast(on ? 'Anatomically honest mode: on' : 'Anatomically honest mode: off'); }
         break;
       }
-      case 'figstyle': if (window.Figure3D && Figure3D.setStyle) { Figure3D.setStyle(el.dataset.k); render(); toast(el.dataset.k === 'jake3d' ? 'Figure: Jake' : 'Figure: Classic'); } break;
+      case 'figstyle': if (window.Figure3D && Figure3D.setStyle) { Figure3D.setStyle(el.dataset.k); render(); toast('Figure: ' + ({ jake3d: 'Jake', classic: 'Classic', male: 'Basic male', female: 'Basic female' }[el.dataset.k] || 'Classic')); } break;
       case 'plandraft': { const k = el.dataset.k, v = el.dataset.v; ui.planDraft = ui.planDraft || {}; ui.planDraft[k] = isNaN(+v) ? v : +v; render(); break; }
       case 'planundo': ui.planDraft = null; render(); break;
       case 'plansave': {
@@ -1242,6 +1292,7 @@
         const rows = Object.keys(L).sort((a, b) => L[b] - L[a]).map((k) => { const x = sc.now.lifts[k]; const st = sc.standards[k];
           return `<div class="sm-lift"><div><b>${esc(st.name)}</b><small>${L[k] === 1 ? 'Main lift' : 'Helps (' + Math.round(L[k] * 100) + '%)'}</small></div>${x ? `<div class="sm-lift-r"><b>${Math.round(x.pos * 100)}</b><small>${esc(x.level || '')}${x.from ? ' · from ' + esc(E.exInfo(x.from).name.toLowerCase()) : ''}</small></div>` : '<div class="sm-lift-r"><small>Not logged yet</small></div>'}</div>`; }).join('');
         sheet(`<h3>${esc(m)}: ${v == null ? '—' : v}/100</h3><div class="sub" style="margin-bottom:6px">${v == null ? '' : scoreLabel(v) + '. '}Change vs 4 weeks ago: ${sc ? (sc.trend.muscles[m] > 0 ? '+' : '') + (sc.trend.muscles[m] || 0) : 0}</div>${scoreSpark(sc ? sc.weeks.map((w) => (w && w.muscles[m] != null ? w.muscles[m] : null)) : [], true)}<div class="lbl" style="margin-top:12px">From these lifts</div>${rows}`); break; }
+      case 'suopen': { ui.suOpen = ui.suOpen || {}; ui.suOpen[el.dataset.k] = !ui.suOpen[el.dataset.k]; render(); break; }
       case 'bodyview': ui.bodyView = el.dataset.k || null; render(); window.scrollTo(0, 0); break;
       case 'tab': if (ui.tab !== el.dataset.k) { ui.bodyView = null; if (ui.planDraft) { ui.planDraft = null; toast('Plan changes not saved'); } ui.tab = el.dataset.k; ui.detail = null; app.classList.remove('tabin'); void app.offsetWidth; app.classList.add('tabin'); render(); window.scrollTo(0, 0); } break;
       case 'close': closeSheet(); break;
@@ -1431,7 +1482,7 @@
         else { const a2 = document.createElement('a'); a2.href = URL.createObjectURL(blob); a2.download = name; a2.click(); }
         break;
       }
-      case 'bodyinfo': sheet(`<h3>Body</h3><ol class="steps-list"><li><b>Injuries &amp; avoiding:</b> joints you’re protecting and exercises you’ve dropped. The plan works around both.</li><li><b>Muscle recovery:</b> how rested each muscle is, from what you’ve trained lately.</li><li><b>Pain log:</b> everything you’ve reported, for spotting patterns.</li><li><b>Talk it through:</b> copy a summary to paste to Claude.</li><li><b>About you:</b> age, height and body weight.</li><li><b>Setup</b> (top right): your plan, equipment, exercise figure, and your data (import, export, backups). Everything stays on this phone.</li></ol>`); break;
+      case 'bodyinfo': sheet(`<h3>Body</h3><ol class="steps-list"><li><b>Injuries &amp; avoiding:</b> joints you’re protecting and exercises you’ve dropped. The plan works around both.</li><li><b>Muscle recovery:</b> how rested each muscle is, from what you’ve trained lately.</li><li><b>Pain log:</b> everything you’ve reported, for spotting patterns.</li><li><b>Talk it through:</b> copy a summary to paste to Claude.</li><li><b>About you:</b> age, height and body weight.</li><li><b>Settings</b> (top right): your plan, equipment, exercise figure, and your data (import, export, backups). Everything stays on this phone.</li></ol>`); break;
       case 'injadd': sheet(`<h3>Add an injury</h3><p>Pick the joint and how bad. The plan will work around it.</p>${JOINTS.filter((j) => (E.S.joints[j.id] || 'ok') === 'ok').map((j) => `<div class="inj-pick"><span>${j.name}</span><button class="opt" data-act="injset" data-j="${j.id}" data-k="sore">Sore</button><button class="opt" data-act="injset" data-j="${j.id}" data-k="injured">Injured</button></div>`).join('') || '<div class="empty">Every joint is already flagged.</div>'}`); break;
       case 'injset': E.S.joints[el.dataset.j] = el.dataset.k; E.save(); closeSheet(); afterPlanChange(); render(); toast((JOINTS.find((j) => j.id === el.dataset.j) || {}).name + ': ' + el.dataset.k + '. Plan updated'); break;
     }

@@ -635,7 +635,8 @@
       const ramp = bar && top > bar + 5 ? [{ w: bar, r: 10 }] : [];
       steps.forEach(([f, r]) => { const w = roundW(top * f, ex); if (w > (ramp.length ? ramp[ramp.length - 1].w : 0) + 4 && w < top - 4) ramp.push({ w, r }); });
       bIt.sets.unshift(...ramp.map((x) => ({ w: x.w, r: x.r, tr: x.r, warm: true, done: false })));
-    } else if (wIt && !wIt.sets.some((x) => x.warm)) {
+    }
+    if (wIt && wIt !== bIt && !wIt.sets.some((x) => x.warm)) { // v4.5: the bench ramp no longer takes the warm-up away from the day's other big lift
       const ex = EX[wIt.ex], w0 = wIt.sets[0] || { w: 0 };
       if (w0.w > 0) wIt.sets.unshift({ w: roundW(w0.w * 0.5, ex), r: 10, tr: 10, warm: true, done: false });
     }
