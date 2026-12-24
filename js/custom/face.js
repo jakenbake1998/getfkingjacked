@@ -130,7 +130,8 @@ export async function readPhotos(T, front, sides = []) {
   const cc = document.createElement('canvas'); cc.width = cw; cc.height = ch; cc.getContext('2d').drawImage(front, x0, y0, x1 - x0, y1 - y0, 0, 0, cw, ch);
   const blob = await new Promise((res) => cc.toBlob(res, 'image/jpeg', 0.9));
   const lm = new Float32Array(N * 3); P3.forEach(([x, y, z], i) => { lm[3 * i] = (x - x0) * s; lm[3 * i + 1] = (y - y0) * s; lm[3 * i + 2] = z * s; });
-  return { v: 1, w: cw, h: ch, lm, blob, skin: hex(skinRGB), hair: hex(hairRGB), sides: used, sideOk, sideThumbs: sides.map((c) => (c ? thumbOf(c) : null)) };
+  const sideBlobs = await Promise.all(sides.map((c) => { if (!c) return null; const k = Math.min(1, 900 / Math.max(c.width, c.height)), t = document.createElement('canvas'); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return new Promise((res) => t.toBlob(res, 'image/jpeg', 0.85)); }));
+  return { v: 1, w: cw, h: ch, lm, blob, skin: hex(skinRGB), hair: hex(hairRGB), sides: used, sideOk, sideThumbs: sides.map((c) => (c ? thumbOf(c) : null)), sideBlobs };
 }
 
 // ---------------------------------------------------------------- the body's own head landmarks (made once, ahead of time)

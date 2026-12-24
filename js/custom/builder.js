@@ -247,7 +247,11 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
     let c; try { c = await fileToCanvas(f); } catch (er) { status('Could not open that picture.', true); return; }
     const side = inp.dataset.f === 'front' ? false : +inp.dataset.f.slice(4);
     if (side === false) { S.front = c; S.sides = [null, null]; S.sideUrls = []; }
-    else { if (!S.front && S.face) S.front = await fileToCanvas(S.face.blob); S.sides[side] = c; S.sideUrls[side] = c.toDataURL('image/jpeg', 0.7); } // reopened later: the saved face picture stands in for the front photo
+    else {
+      if (!S.front && S.face) S.front = await fileToCanvas(S.face.blob);
+      const sb = (S.face && S.face.sideBlobs) || []; // reopened later: bring back the other side photo too, so it isn't dropped
+      for (let j = 0; j < 2; j++) if (j !== side && !S.sides[j] && sb[j]) { try { S.sides[j] = await fileToCanvas(sb[j]); S.sideUrls[j] = (S.face.sideThumbs || [])[j] || null; } catch (er) {} }
+      S.sides[side] = c; S.sideUrls[side] = c.toDataURL('image/jpeg', 0.7); } // reopened later: the saved face picture stands in for the front photo
     photos(side);
   });
   musEl.addEventListener('input', () => { S.cfg.muscle = musEl.value / 100; dials(); });

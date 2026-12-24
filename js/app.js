@@ -342,7 +342,7 @@
   const charChanged = (msg) => { if (window.Figure3D) { Figure3D.reloadCustom && Figure3D.reloadCustom(); Figure3D.setStyle(localStorage.getItem('gfj.char') ? 'custom' : 'jake3d'); } render(); msg && toast(msg); };
   function openBuilder(el, opts) {
     if (el._opening) return; el._opening = true;
-    import('./custom/builder.js?v=3').then((B) => B.open(Object.assign({
+    import('./custom/builder.js?v=4').then((B) => B.open(Object.assign({
       onSave: (c) => charChanged('Saved as character ' + ((c && c.slot) + 1)),
       onClose: () => { el._opening = false; },
     }, opts))).catch(() => { el._opening = false; toast('Could not open the builder. Check your connection.'); });
@@ -590,11 +590,12 @@
         const j = r.split(':')[1]; return 'Hard on your ' + ((JOINTS.find((x) => x.id === j) || {}).name || j).toLowerCase();
       };
       const all = wide ? libExercises().filter((e) => e.id !== it.ex && !plan.items.some((x) => x.ex === e.id) && (!q || e.name.toLowerCase().includes(q) || e.group.toLowerCase().includes(q) || muscleLine(e.id).toLowerCase().includes(q)))
-        .sort((a, b) => (b.group === ex.group) - (a.group === ex.group) || !!E.blockedBy(a) - !!E.blockedBy(b) || a.name.localeCompare(b.name)) : opts;
+        .sort((a, b) => (b.group === ex.group) - (a.group === ex.group) || !!E.blockedBy(a) - !!E.blockedBy(b) || a.name.localeCompare(b.name)) : opts.filter((e) => e.id !== E.originalOf(plan, d.i));
       const row = (o) => { const w = wide ? warnOf(o) : ''; return `<button class="rep-row" data-act="swapto" data-i="${d.i}" data-ex="${o.id}">${thumb(o.id)}<span><b>${esc(o.name)}</b><small>${esc(muscleLine(o.id))}</small>${w ? `<small class="rep-warn">⚠ ${esc(w)}</small>` : ''}</span></button>`; };
       body = `<div class="dv-bar"><button class="dv-x" data-act="dview" data-v="main" aria-label="Close">${XICON}</button><span>Replace ${esc(ex.name)}</span><span style="width:40px"></span></div>
         <div class="dpad"><input class="text-in" id="rep-q" placeholder="Search all exercises" value="${esc(d.q || '')}" autocomplete="off">
         <div class="rep-cur">${thumb(it.ex)}<span><b>${esc(ex.name)}</b><small>${esc(muscleLine(it.ex))}</small></span></div>
+        ${(() => { const o = !q && E.originalOf(plan, d.i); return o && E.EX[o] ? `<div class="lbl">Your plan's pick</div><button class="rep-row rep-back" data-act="swapback" data-i="${d.i}">${thumb(o)}<span><b>Go back to ${esc(E.exInfo(o).name)}</b><small>The original exercise for this spot</small></span></button>` : ''; })()}
         <div class="lbl">${q ? 'Results' : d.all ? 'All exercises' : 'Replace with'}</div>
         ${all.length ? all.map(row).join('') : `<div class="empty">${wide ? 'No exercises match.' : 'Nothing that fits your equipment and joints.'}</div>`}
         ${wide ? '<div class="sub" style="margin-top:10px">Anything hard on a sore joint or missing equipment is marked. You can still pick it.</div>' : '<button class="btn-quiet" data-act="repall" style="margin-top:12px">Search all exercises</button><div class="sub" style="margin-top:10px">These fit your equipment and joints. Search all to pick anything, with warnings.</div>'}</div>`;
@@ -1190,7 +1191,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.7.1</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.7.2</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Settings: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button></div>
@@ -1405,7 +1406,7 @@
       }
       case 'treset': E.S.timer.endsAt = Date.now() + (E.S.timer.base || E.S.timer.total) * 1000; E.S.timer.total = E.S.timer.base || E.S.timer.total; E.S.timer.beeped = false; E.save(); tick(); break;
       case 'kcalinfo': { const h = E.S.history.find((x) => x.id === ui.summary) || E.S.history[E.S.history.length - 1], k = h.kcalMeta || E.kcalFor(h), P = E.S.profile;
-        sheet(`<h3>How calories are estimated</h3><ol class="steps-list"><li>Effort level (MET) × your resting burn × minutes. The effort levels come from the 2024 Compendium of Physical Activities, the standard research table: 3.5 for normal sets with rests, 5.0–6.0 for hard heavy lifting, 5.8 for circuits.</li><li>This workout: ${k ? `${k.mins} active minutes at effort ${k.met}, ${fmtW(k.bw)} lb` : 'your logged minutes and weight'}. More sets in less time means a higher effort level.</li><li>${k && k.how === 'yours' ? 'Your resting burn is worked out from your sex, age, height and weight (the Harris-Benedict equation).' : 'Add your sex, age and height in About you to use your own resting burn. Until then it uses the standard average for your weight.'}</li><li>It’s an estimate. Research puts these within about 20% for most people. A heart-rate watch will be closer.</li></ol><button class="btn-main" data-act="close">Got it</button>`); break; }
+        sheet(`<h3>How calories are estimated</h3><ol class="steps-list"><li>Effort level (MET) × your resting burn × minutes. The effort levels come from the 2024 Compendium of Physical Activities, the standard research table: 3.5 for normal sets with rests, 5.0–6.0 for hard heavy lifting, 5.8 for circuits.</li><li>This workout: ${k ? `${k.mins} active minutes at effort ${k.met}, ${fmtW(k.bw)} lb` : 'your logged minutes and weight'}. More sets in less time means a higher effort level.</li><li>${k && k.how === 'yours' ? 'Your resting burn is worked out from your sex, age, height and weight (the Harris-Benedict equation).' : k && h && h.kcalMeta && !h.kcalMeta.how ? 'This workout was logged before the app used your own resting burn, so it uses the standard average for your weight.' : 'Add your sex, age and height in About you to use your own resting burn. Until then it uses the standard average for your weight.'}</li><li>It’s an estimate. Research puts these within about 20% for most people. A heart-rate watch will be closer.</li></ol><button class="btn-main" data-act="close">Got it</button>`); break; }
       case 'kcalgo': ui.summary = null; ui.tab = 'body'; render(); window.scrollTo(0, 0); break;
       case 'sumdone': ui.tab = 'log'; ui.openLog = ui.summary; ui.summary = null; render(); window.scrollTo(0, 0); break;
       case 'addset': { const it = curPlan().items[i]; const last = it.sets[it.sets.length - 1]; it.sets.push({ w: last.w, r: last.r, tr: last.tr, done: false }); it.open = true; E.save(); render(); break; }
@@ -1415,6 +1416,7 @@
       case 't+': if (E.S.timer.endsAt < Date.now()) { E.S.timer.endsAt = Date.now(); E.S.timer.beeped = false; } E.S.timer.endsAt += 15000; E.S.timer.total += 15; E.save(); tick(); break;
       case 'tskip': stopTimer(); break;
       case 'exmenu': exMenu(i); break;
+      case 'swapback': { const plan = curPlan(); const o = E.revertSwap(plan, i); if (!o) break; E.save(); closeSheet(); if (ui.detail) { const ni = plan.items.findIndex((x) => x.ex === o); ui.detail = { i: ni, view: 'main', tab: 0 }; } render(); toast('Back to ' + E.exInfo(o).name.toLowerCase()); break; }
       case 'swapto': { const plan = curPlan(); E.swapTo(plan, i, el.dataset.ex); E.save(); closeSheet(); if (ui.detail) { const ni = plan.items.findIndex((x) => x.ex === el.dataset.ex); ui.detail = { i: ni, view: 'main', tab: 0 }; } render(); toast('Swapped to ' + E.exInfo(el.dataset.ex).name.toLowerCase()); break; }
       case 'dislike': {
         const plan = curPlan(); const id = plan.items[i].ex; E.dislike(id);

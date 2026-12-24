@@ -593,6 +593,9 @@
     const done = it.sets.filter((s) => s.done).length;
     const fresh = makeItem(ex, scheme, it.slot, plan.day);
     plan.items[idx] = fresh;
+    fresh.orig = originalOf(plan, idx, it) || it.ex;
+    if (!it.orig) fresh.origItem = it.origItem || Object.assign(JSON.parse(JSON.stringify(it)), { sets: it.sets.map((x) => Object.assign({}, x, { done: false })) });
+    else if (it.origItem) fresh.origItem = it.origItem;
     if (done) plan.items.splice(idx, 0, it); // keep finished sets, add new one after
     S.swaps[block + ':' + plan.day + ':' + it.slot] = ex.id;
     return true;
@@ -608,10 +611,34 @@
   function itemFor(exId, plan) {
     return makeItem(EX[exId], schemeFor(plan.week), -1, plan.day);
   }
+  // v4.7.2: the exercise the plan picked before any swap, so you can go back to it
+  function originalOf(plan, idx, it) {
+    it = it || plan.items[idx]; if (!it) return null;
+    if (it.orig && it.orig !== it.ex) return EX[it.orig] && allowed(EX[it.orig]) ? it.orig : null; // not if a sore joint or missing equipment now rules it out
+    const key = plan.block + ':' + plan.day + ':' + it.slot;
+    if (it.slot < 0 || !DAYS[plan.day] || !DAYS[plan.day].slots[it.slot] || S.swaps[key] !== it.ex) return null;
+    const used = plan.items.filter((x) => x !== it).map((x) => x.ex);
+    const c = candidates(plan.day, it.slot, used);
+    const pick = c.length ? c[plan.block % c.length] : null;
+    return pick && pick.id !== it.ex ? pick.id : null; // swapped in an earlier session: work out the plan's own pick again
+  }
+  function revertSwap(plan, idx) {
+    const it = plan.items[idx], orig = originalOf(plan, idx); if (!orig || !EX[orig]) return null;
+    const exact = it.origItem && it.origItem.ex === orig ? it.origItem : null;
+    swapTo(plan, idx, orig);
+    if (exact) { const j = plan.items.findIndex((x, n) => n >= idx && x.ex === orig && !x.sets.some((s) => s.done)); if (j >= 0) { delete exact.origItem; delete exact.orig; plan.items[j] = exact; } }
+    delete S.swaps[plan.block + ':' + plan.day + ':' + it.slot];
+    plan.items.forEach((x) => { if (x.ex === orig) delete x.orig; });
+    return orig;
+  }
   function swapTo(plan, idx, exId) {
     const it = plan.items[idx];
     const scheme = schemeFor(plan.week);
     const fresh = makeItem(EX[exId], scheme, it.slot, plan.day);
+    const was = originalOf(plan, idx, it) || it.ex; if (was !== exId) fresh.orig = was;
+    // keep an exact copy of the plan's own item (add-on sets like a 6×3 speed bench), so going back restores it as it was
+    const keep = it.origItem || (!it.orig ? Object.assign(JSON.parse(JSON.stringify(it)), { sets: it.sets.map((x) => Object.assign({}, x, { done: false })) }) : null);
+    if (keep && keep.ex === was && was !== exId) fresh.origItem = keep;
     const done = it.sets.some((s) => s.done);
     if (done) {
       it.sets = it.sets.filter((s) => s.done);
@@ -1180,7 +1207,7 @@
     get S() { return S; },
     setup, goal, schemeFor, order, itemFor, restFor, ownedDumbbells, canMachine, machineList, setMachine,
     save, EX, exInfo, e1rm, roundW, nudgeW, blockInfo, timeCheck, trimOptions, trimSets, setWeek, nextWeekStart, nextDayType, blockedBy, allowed, generate, avoidedFor,
-    kcalFor, setSticking, lastBenchDay, addonBlocked, swapItem, swapOptions, swapTo, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
+    kcalFor, setSticking, lastBenchDay, addonBlocked, swapItem, swapOptions, swapTo, originalOf, revertSwap, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
     strengthSeries, liftSeries, setsByGroup, weekStart, liftsTrained, GROUPS, WEEKLY_TARGET, sessionsFor, bestE1rm,
     exportJSON, importJSON, importFitbod: importHistory, importHistory, exportCSV, rackList, recovery, logWeight, bodyweight, standings, strengthScores, exportForClaude, LEVELS, localKey, summaryForClaude, banActive, reset() { localStorage.removeItem(KEY); S = null; },
   };
