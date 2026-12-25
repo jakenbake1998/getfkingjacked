@@ -185,7 +185,7 @@
           <div class="chips">${JOINTS.map((j) => `<button class="chip ${s.joints[j.id] ? 'warn on-warn' : ''}" data-act="sujoint" data-k="${j.id}">${j.name}</button>`).join('')}</div></section>
 
         <section class="su-step done"><div class="su-h"><span class="su-n">7</span>Daily step goal</div>
-          ${seg('stepGoal', [0, 6000, 8000, 10000], (n) => (n ? (n / 1000) + 'k' : 'Off'))}</section>
+          ${seg('stepGoal', [6000, 8000, 10000, 12000], (n) => (n / 1000) + 'k')}<div class="sub" style="margin-top:8px">You can turn the step counter off later in Settings.</div></section>
 
         <section class="su-step ${Object.values(s.addons).some(Boolean) ? 'done' : ''}"><div class="su-h"><span class="su-n">8</span>Add-ons <span class="lbl-sub">Optional</span></div>
           <div class="su-sub" style="margin-top:-4px">Stack a method on top of your plan. Turn it off any time.</div>
@@ -1128,6 +1128,7 @@
     plus: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>',
     dumbbell: '<svg viewBox="0 0 24 24"><path d="M7 12h10M4.5 9v6M7 7.5v9M17 7.5v9M19.5 9v6"/></svg>',
     person: '<svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="2.6"/><path d="M12 9.5v6M8 21l4-5.5 4 5.5M6.5 12.5l5.5-2 5.5 2"/></svg>',
+    steps: '<svg viewBox="0 0 24 24"><path d="M3.5 16.5V8.5c1.6 1.4 3.6 1.4 4.8-.6l5 4.6c1.4 1.2 3 1.7 4.7 1.9 1.600.2 2.500 1 2.500 2.600v1H4.500a1 1 0 0 1-1-1z"/><path d="M10.500 12.500l1.500-1.700M13 14.500l1.400-1.600"/></svg>',
     folder: '<svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
   };
   const ddOpen = (k) => !!(ui.suOpen && ui.suOpen[k]);
@@ -1144,7 +1145,7 @@
     if (ui.bodyView === 'setup') { // v3.6: settings you set once live on their own page, off the Body page
       app.innerHTML = `<div class="top"><div><button class="back-link" data-act="bodyview" data-k="">‹ Body</button><h1>Settings</h1></div></div>
       <h2>Your plan</h2>
-      ${(() => { const cur = { goal: P.goal, split: P.split, minutes: S.settings.minutes, stepGoal: P.stepGoal }; const D = Object.assign({}, cur, ui.planDraft || {}); const dirty = Object.keys(D).some((k) => D[k] !== cur[k]); const ch = (k, v) => (D[k] === v ? 'on' : '') + (D[k] === v && cur[k] !== v ? ' pending' : ''); const pp = planFor(P.place || (S.settings.equipment.barbell ? 'gym' : 'home'), D.goal, D.split); const rv = ui.suPlanKey !== pp.key; ui.suPlanKey = pp.key; const sum = [GOALS[D.goal] ? GOALS[D.goal].name : '', SPLITS[D.split] ? SPLITS[D.split].name : '', D.minutes + ' min', D.stepGoal ? D.stepGoal.toLocaleString() + ' steps' : 'No step goal'].filter(Boolean).join(', ');
+      ${(() => { const cur = { goal: P.goal, split: P.split, minutes: S.settings.minutes}; const D = Object.assign({}, cur, ui.planDraft || {}); const dirty = Object.keys(D).some((k) => D[k] !== cur[k]); const ch = (k, v) => (D[k] === v ? 'on' : '') + (D[k] === v && cur[k] !== v ? ' pending' : ''); const pp = planFor(P.place || (S.settings.equipment.barbell ? 'gym' : 'home'), D.goal, D.split); const rv = ui.suPlanKey !== pp.key; ui.suPlanKey = pp.key; const sum = [GOALS[D.goal] ? GOALS[D.goal].name : '', SPLITS[D.split] ? SPLITS[D.split].name : '', D.minutes + ' min'].filter(Boolean).join(', ');
         return `${planCard(pp, { reveal: rv && dirty, addons: S.addons, tags: [D.minutes + ' min', dirty ? 'Not saved yet' : ''] })}${ddHead('plan', 'Plan settings', dirty ? 'Changed, not saved yet' : sum, 'sliders', dirty)}${ddOpen('plan') || dirty ? `<div class="plan-box dd-b dd-pad ${dirty ? 'dirty' : ''}">
         <div class="lbl">Goal</div>
         <div class="chips">${Object.keys(GOALS).map((k) => `<button class="chip ${ch('goal', k)}" data-act="plandraft" data-k="goal" data-v="${k}">${GOALS[k].name}</button>`).join('')}</div>
@@ -1152,8 +1153,6 @@
         <div class="chips">${Object.keys(SPLITS).map((k) => `<button class="chip ${ch('split', k)}" data-act="plandraft" data-k="split" data-v="${k}">${SPLITS[k].name}</button>`).join('')}</div>
         <div class="lbl">Workout length</div>
         <div class="chips">${[30, 40, 45, 60, 75, 90].map((m) => `<button class="chip ${ch('minutes', m)}" data-act="plandraft" data-k="minutes" data-v="${m}">${m} min</button>`).join('')}</div>
-        <div class="lbl">Daily step goal</div>
-        <div class="chips">${[0, 6000, 8000, 10000, 12000].map((n) => `<button class="chip ${ch('stepGoal', n)}" data-act="plandraft" data-k="stepGoal" data-v="${n}">${n ? n.toLocaleString() : 'Off'}</button>`).join('')}</div>
         ${dirty ? `<div class="plan-save"><button class="btn-main" data-act="plansave">Save changes</button><button class="btn-link" data-act="planundo">Undo</button></div>` : ''}
         <button class="pull-tab" data-act="methodinfo"><span class="pt-grab"></span><span class="pt-row"><span>How weights and reps are picked</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"/></svg></span></button>
       </div>` : ''}</div>`; })()}
@@ -1168,6 +1167,9 @@
       ${pairs ? `<div class="card"><div class="sub" style="margin-bottom:10px">Tap each pair you own (lb). Weights only go up through these.</div>${dbGrid(S.settings.dumbbells || [], 'dbown')}</div>`
         : `<div class="card"><div class="rack-line"><b>2.5 – 25 lb</b><span>in 2.5 lb steps</span></div><div class="rack-line"><b>30 – ${max} lb</b><span>in 5 lb steps</span></div>
           <div class="lbl" style="margin-top:12px">Heaviest pair</div><div class="chips">${[50, 75, 100, 120, 150].map((m) => `<button class="chip ${max === m ? 'on' : ''}" data-act="rackmax" data-k="${m}">${m} lb</button>`).join('')}</div></div>`}`; })() : ''}</div>` : ''}</div>
+
+      <div class="dd step-set"><button class="dd-h" data-act="stepsw" role="switch" aria-checked="${!!P.stepGoal}"><span class="dd-ic">${DD_IC.steps}</span><span class="dd-t"><b>Step counter</b><small>${P.stepGoal ? 'On, ' + P.stepGoal.toLocaleString() + ' a day' : 'Off'}</small></span><span class="sw ${P.stepGoal ? 'on' : ''}"></span></button>
+      ${P.stepGoal ? `<div class="dd-b dd-pad"><div class="lbl" style="margin-top:0">Daily goal</div><div class="chips">${[6000, 8000, 10000, 12000].map((n) => `<button class="chip ${P.stepGoal === n ? 'on' : ''}" data-act="stepgoal" data-k="${n}">${n.toLocaleString()}</button>`).join('')}</div></div>` : ''}</div>
 
       <h2 class="dd-group">App</h2>
       ${(() => { const st = window.Figure3D && Figure3D.style ? Figure3D.style() : 'classic'; return ddHead('figure', 'Exercise figure', { jake3d: 'Jake', jake: 'Jake', classic: 'Classic', male: 'Basic male', female: 'Basic female', custom: 'Your own' }[st] || 'Classic', 'person'); })()}${ddOpen('figure') ? `<div class="dd-b dd-pad">
@@ -1191,7 +1193,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.7.2</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.7.3</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Settings: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button></div>
@@ -1311,12 +1313,13 @@
         Promise.all([import('./custom/char.js'), import('./custom/face.js')]).then(([C, F]) => { C.deleteSlot(i); F.deleteFace(i); charChanged('Character ' + (i + 1) + ' deleted'); }); break; }
       case 'figstyle': if (window.Figure3D && Figure3D.setStyle) { Figure3D.setStyle(el.dataset.k); render(); toast('Figure: ' + ({ jake3d: 'Jake', classic: 'Classic', male: 'Basic male', female: 'Basic female' }[el.dataset.k] || 'Classic')); } break;
       case 'plandraft': { const k = el.dataset.k, v = el.dataset.v; ui.planDraft = ui.planDraft || {}; ui.planDraft[k] = isNaN(+v) ? v : +v; render(); break; }
+      case 'stepsw': { const P = E.S.profile; if (P.stepGoal) { P.lastStepGoal = P.stepGoal; P.stepGoal = 0; } else P.stepGoal = P.lastStepGoal || 8000; E.save(); render(); toast(P.stepGoal ? 'Step counter on' : 'Step counter off'); break; }
+      case 'stepgoal': E.S.profile.stepGoal = +el.dataset.k; E.save(); render(); break;
       case 'planundo': ui.planDraft = null; render(); break;
       case 'plansave': {
         const d = ui.planDraft || {}; const P = E.S.profile;
         if (d.goal != null) P.goal = d.goal;
         if (d.split != null && d.split !== P.split) { P.split = d.split; E.S.rotIdx = 0; ui.planDay = null; }
-        if (d.stepGoal != null) P.stepGoal = d.stepGoal;
         if (d.minutes != null) E.S.settings.minutes = d.minutes;
         ui.planDraft = null; E.save(); afterPlanChange(); render(); toast('Saved ✓ Your next workout uses the new plan');
         break;
