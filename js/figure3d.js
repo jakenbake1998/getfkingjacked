@@ -20,7 +20,7 @@
   const thumbs = {};
   try { localStorage.removeItem('gfj.figthumbs.v8'); localStorage.removeItem('gfj.figthumbs.v9'); Object.assign(thumbs, JSON.parse(localStorage.getItem('gfj.figthumbs.v10') || '{}')); } catch (e) {} // v10: v4.5 changed many poses and the 3D skin, so old saved pictures are redrawn
   // v4.7.2: exercises whose motion changed get their saved list pictures redrawn once; v4.7.4: and all of the make-your-own character's (new face, hair and dials)
-  try { if (localStorage.getItem('gfj.thumbfix') !== '4.7.4') { const redo = ['bicycle_crunch']; Object.keys(thumbs).forEach((k) => { if (redo.includes(k.split('|').pop()) || k.includes('custom')) delete thumbs[k]; }); localStorage.setItem('gfj.figthumbs.v10', JSON.stringify(thumbs)); localStorage.setItem('gfj.thumbfix', '4.7.4'); } } catch (e) {}
+  try { if (localStorage.getItem('gfj.thumbfix') !== '4.8.1') { const redo = ['bicycle_crunch', 'cable_fly', 'fb_burpee', 'fb_uprightrow', 'clamshell', 'fb_australianchinup', 'fb_trxrow', 'btb_cable_lateral', 'fb_deadlift', 'fb_sumodeadlift', 'trap_dl', 'incline_curl', 'woodchop', 'db_woodchop']; Object.keys(thumbs).forEach((k) => { if (redo.includes(k.split('|').pop()) || k.includes('custom')) delete thumbs[k]; }); localStorage.setItem('gfj.figthumbs.v10', JSON.stringify(thumbs)); localStorage.setItem('gfj.thumbfix', '4.8.1'); } } catch (e) {}
 
   // The real 3D Jake (models/jake_v3.glb, rigged), loaded only when that figure style is on. J3 = false if it failed.
   let J3 = null, j3loading = null;
@@ -29,7 +29,7 @@
     if (!j3loading) {
       j3loading = Promise.all([import('./vendor/GLTFLoader.js'), import('./vendor/SkeletonUtils.js')])
         .then(([G, SU]) => new Promise((res, rej) => new G.GLTFLoader().load('models/jake_v3.glb?v=1', (g) => res(g), undefined, rej)).then((g) => (J3 = prepJ3(g, SU))))
-        .catch(() => (J3 = false));
+        .catch(() => { failAt = performance.now(); return (J3 = false); });
     }
     return j3loading;
   }
@@ -40,15 +40,30 @@
     if (!cbloading) {
       const mine = (cbloading = Promise.all([import('./vendor/GLTFLoader.js'), import('./vendor/SkeletonUtils.js'), import('./custom/char.js')])
         .then(([G, SU, C]) => C.loadChar(T, G.GLTFLoader).then((c) => { if (cbloading === mine) CB = prepJ3({ scene: c.scene }, SU, c); return CB; }))
-        .catch((e) => { console.warn('custom figure', e); if (cbloading === mine) CB = false; }));
+        .catch((e) => { console.warn('custom figure', e); if (cbloading === mine) { CB = false; failAt = performance.now(); } }));
     }
     return cbloading;
   }
+  // v4.8.1: a model that couldn't load (bad signal) is tried again later. Until then a stand-in is drawn, and its pictures are never saved as yours.
+  let failAt = 0; const standIn = new Set();
+  const usingStandIn = (st) => (st === 'custom' && CB === false) || (st === 'jake3d' && J3 === false);
+  function retryModels() {
+    if (!failAt) return;
+    failAt = 0;
+    if (J3 === false) { J3 = null; j3loading = null; }
+    if (CB === false) { CB = null; cbloading = null; }
+    Object.keys(scenes).forEach((k) => { if (/^(custom|jake3d)\|/.test(k)) dispose(k); });
+    standIn.forEach((k) => delete thumbs[k]); standIn.clear();
+    if (hero && !(hero.el && hero.el.isConnected)) { hero.id = null; hero.el = null; }
+  }
+  window.addEventListener('online', retryModels);
+  const saveThumbs = () => { try { localStorage.setItem('gfj.figthumbs.v10', JSON.stringify(Object.fromEntries(Object.entries(thumbs).filter(([k]) => !standIn.has(k))))); } catch (e) {} };
   const modelOf = (st) => (st === 'jake3d' ? J3 : st === 'custom' ? CB : null);
   const keepSet = () => { const k = new Set(); [J3, CB].forEach((m) => m && m.keep && m.keep.forEach((x) => k.add(x))); return k; };
   const charN = () => { try { return (JSON.parse(localStorage.getItem('gfj.char') || '{}') || {}).n || 0; } catch (e) { return 0; } };
   const styleKey = (st) => (st === 'custom' ? 'custom#' + charN() : st); // picture caches: a changed character draws new pictures
   function load(style) {
+    if (failAt && performance.now() - failAt > 15000) retryModels();
     const want3d = () => { const st = style || figStyle(); return st === 'jake3d' && J3 === null ? loadJake3D().then(() => T) : st === 'custom' && CB === null ? loadCustom().then(() => T) : T; };
     if (T) return Promise.resolve(want3d());
     if (!loading) loading = import('./vendor/three.module.min.js').then((m) => (T = m)).catch((e) => { failed = true; throw e; });
@@ -203,6 +218,10 @@
     // how far a point must move forward (along the chest-facing direction) to clear the torso
     const torsoPush = (q, extra) => {
       const r = sub(q, J.hip), u = dot(r, T) / L.torso, f = dot(r, TF), sd = Math.abs(dot(r, lat));
+      if (def.clearSide) { // v4.8.1: this move always keeps the bar on one side (1 front, -1 behind) and eases in and out at the body's edges, so nothing snaps across mid-rep
+        const half = 11 + 7 * sstep(0.25, 0.85, u), k = sstep(-0.35, -0.15, u) * (1 - sstep(1.12, 1.32, u)) * (1 - sstep(half + extra, half + extra + 9, sd));
+        return k * (def.clearSide > 0 ? Math.max(0, (u > 0.5 ? BODY.chest : BODY.waist) + extra - f) : -Math.max(0, BODY.back + extra + f));
+      }
       if (u < -0.15 || u > 1.12) return 0;
       const half = 11 + 7 * sstep(0.25, 0.85, u); // hips narrower than the ribs
       if (sd > half + extra) return 0;
@@ -238,7 +257,34 @@
     }
     J.mid = v3((J.hand0.x + J.hand1.x) / 2, (J.hand0.y + J.hand1.y) / 2, (J.hand0.z + J.hand1.z) / 2);
   }
+  // v4.8.1: which way the biceps faces. The simple rule (front, below) turns over when the arm passes straight out to the side, which spun the
+  // upper arm 180 degrees in one frame (cable fly). Moves where that happens use this instead: the shoulder swings the arm there without twisting it,
+  // and a bent elbow says for certain, since the forearm folds toward the biceps.
+  function armFront(sho, elb, hand, T, TF) {
+    const u = nrm(sub(elb, sho)), dn = v3(-T.x, -T.y, -T.z), c = dot(dn, u);
+    const h = add(dn, u), hh = dot(h, h);
+    const sw = hh < 1e-4 ? TF : sub(TF, add(v3(0, 0, 0), h, (2 * dot(TF, h)) / hh)); // TF carried along the shortest swing from hanging to u (two reflections)
+    const ref = c > -1 ? sub(sw, add(v3(0, 0, 0), u, dot(sw, u))) : TF;
+    const f = nrm(sub(hand, elb)), flex = sub(f, add(v3(0, 0, 0), u, dot(f, u))), k = sstep(0.08, 0.32, len3(flex));
+    const v = add(add(v3(0, 0, 0), nrm(ref), 1 - k), len3(flex) > 1e-3 ? nrm(flex) : ref, k);
+    return len3(v) > 0.05 ? nrm(v) : nrm(ref);
+  }
+  // Flies: the elbows point back and a little down for the whole sweep, so the biceps faces forward when wide and inward when the hands meet.
+  function flyFront(u, i) { const h = nrm(cross(v3(0, 1, 0), u)), up = sub(v3(0, -1, 0), add(v3(0, 0, 0), u, -u.y)); return nrm(add(add(v3(0, 0, 0), h, i === 0 ? 1 : -1), up, 0.6)); }
+  // Does the simple rule turn an arm over somewhere in this move? Checked once per exercise.
+  function armFlips(def) {
+    if (def.armFix != null) return def.armFix;
+    def.armFix = false;
+    let was = null, bad = false;
+    for (let n = 0; n < 100 && !bad; n++) {
+      const { J, F } = solve3(def, poseAt(def, n / 100)), now = [0, 1].map((i) => ({ u: nrm(sub(J['elb' + i], J['sho' + i])), f: F['ua' + i] }));
+      if (was) for (const i of [0, 1]) if (dot(was[i].f, now[i].f) < 0.5 && dot(was[i].u, now[i].u) > 0.9) bad = true;
+      was = now;
+    }
+    return (def.armFix = bad);
+  }
   function solve3(def, p) {
+    const fix = armFlips(def);
     const J = {}, F = {};
     const t = p.t || 0, tw = p.tw || 0;
     const T = v3(Math.sin(R(t)), -Math.cos(R(t)), 0); // torso direction, hip -> shoulders
@@ -273,6 +319,13 @@
         const hz = sg * handsZ, ez = sho.z * 0.55 + hz * 0.45;
         elb = v3(elb.x, elb.y, ez); hand = v3(hand.x, hand.y, hz);
       }
+      if (p.hp) { // rows under a bar: the hand's place is given from the shoulder (out from the chest, down the body), so the pull is one straight line and the elbow bends to suit
+        const to = add(add(sho, TF, p.hp[0]), T, p.hp[1]); to.z = sg * (def.gripZ || 28);
+        const r = reach(sho, to, def.hpUp ? add(sho, add(v3(0, 0, sg), T, def.hpUp), 20) : add(sho, add(add(v3(0, 0, sg * 0.9), T, -1), TF, -0.7), 20)); elb = r.elb; hand = r.hand;
+      }
+      if (p.hc) { // both hands on one thing (woodchop): where it is from the middle of the chest [forward, up, side], and both arms reach for it
+        const r = reach(sho, v3(J.sho.x + p.hc[0], J.sho.y - p.hc[1], p.hc[2] + sg * (def.gripZ || 4)), add(sho, v3(0, 0.8, sg * 0.7), 20)); elb = r.elb; hand = r.hand;
+      }
       J['sho' + i] = sho; J['elb' + i] = elb; J['hand' + i] = hand;
       F['ua' + i] = front(sub(elb, sho), TF); F['fa' + i] = front(sub(hand, elb), TF);
       const hj = v3(0, 0, sg * HIP_Z);
@@ -290,7 +343,10 @@
       J.mid = v3((J.hand0.x + J.hand1.x) / 2, (J.hand0.y + J.hand1.y) / 2, 0);
     }
     if (!def.noClear) clearBody(def, J, F, T, TF, lat);
-    for (let i = 0; i < 2; i++) { F['ua' + i] = front(sub(J['elb' + i], J['sho' + i]), TF); F['fa' + i] = front(sub(J['hand' + i], J['elb' + i]), TF); }
+    for (let i = 0; i < 2; i++) {
+      F['ua' + i] = front(sub(J['elb' + i], J['sho' + i]), TF); F['fa' + i] = front(sub(J['hand' + i], J['elb' + i]), TF);
+      if (fix) { const f = nrm(sub(J['hand' + i], J['elb' + i])), a = (F['ua' + i] = def.thumbUp ? flyFront(nrm(sub(J['elb' + i], J['sho' + i])), i) : armFront(J['sho' + i], J['elb' + i], J['hand' + i], T, TF)), tu = def.thumbUp ? v3(0, -1, 0) : a, b = sub(tu, add(v3(0, 0, 0), f, dot(tu, f))); if (len3(b) > 0.05) F['fa' + i] = nrm(b); }
+    }
     const keys = Object.keys(J);
     const move = (dx, dy) => keys.forEach((k) => (J[k] = v3(J[k].x + dx, J[k].y + dy, J[k].z)));
     const rotZ = (c, deg) => { const co = Math.cos(R(deg)), si = Math.sin(R(deg)); keys.forEach((k) => { const q = J[k], x = q.x - c.x, y = q.y - c.y; J[k] = v3(c.x + x * co - y * si, c.y + x * si + y * co, q.z); }); Object.keys(F).forEach((k) => { const q = F[k]; F[k] = v3(q.x * co - q.y * si, q.x * si + q.y * co, q.z); }); };
@@ -789,6 +845,10 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       if (a == null && b != null && ZERO[k]) a = neutral(b);
       if (b == null && a != null && ZERO[k] && def.b && Object.prototype.hasOwnProperty.call(def.b, k)) b = neutral(a);
       if (b == null) b = a;
+      if (def.m && def.m[k] != null && a != null) { // a pose to pass through halfway (burpee: the crouch between standing and the plank)
+        const q = sk ? Math.max(0, Math.min(1, sk(k))) : s, e = (x) => x * x * (3 - 2 * x);
+        o[k] = q < 0.5 ? lerp(a, def.m[k], e(q * 2)) : lerp(def.m[k], b, e(q * 2 - 1)); return;
+      }
       o[k] = a == null ? b : lerp(a, b, sk ? Math.max(0, Math.min(1, sk(k))) : s);
     });
     if (def.b && def.b.fit && s > 0.5) o.fit = def.b.fit; else if (def.a.fit) o.fit = def.a.fit;
@@ -902,6 +962,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
           m.userData.dq = 1; m.needsUpdate = true;
         }
         M3.keep.add(m); if (m.map) M3.keep.add(m.map); if (m.normalMap) M3.keep.add(m.normalMap);
+        const fp = m.userData.faceU && m.userData.faceU.facePhoto.value; if (fp) M3.keep.add(fp); // the face pictures go when the character does
         });
       });
       const bones = {}; sm.skeleton.bones.forEach((b) => { b.matrixWorldAutoUpdate = false; bones[b.name] = b; });
@@ -1445,11 +1506,12 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       const id = want.values().next().value;
       if (id) { // one picture at a time, so a swipe never has to wait for a batch
         want.delete(id);
-        thumbs[styleKey(figStyle()) + '|' + id] = snap(id, 1, 128); unsaved++;
+        const tk = styleKey(figStyle()) + '|' + id; thumbs[tk] = snap(id, 1, 128); unsaved++;
+        if (usingStandIn(figStyle())) standIn.add(tk); else standIn.delete(tk);
         if (!hero || hero.id !== id) dispose(id);
         window.dispatchEvent(new CustomEvent('figthumbs', { detail: id }));
       }
-      if (unsaved && (unsaved >= 12 || !want.size)) { unsaved = 0; try { localStorage.setItem('gfj.figthumbs.v10', JSON.stringify(thumbs)); } catch (e) {} }
+      if (unsaved && (unsaved >= 12 || !want.size)) { unsaved = 0; saveThumbs(); }
       if (want.size) thumbJob = setTimeout(runThumbs, 40);
       else if (thumbR) { thumbR.dispose(); thumbR.forceContextLoss(); thumbR = null; } // all drawn: give its memory back
     }).catch(() => {});
@@ -1467,8 +1529,9 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
     thumbURL,
     mount,
     warm() {},
+    _front: (id, k) => { const d = getDef(id), S = solve3(d, typeof k === 'object' ? k : poseAt(d, k)); return { fix: d.armFix, J: S.J, F: S.F }; }, // for checks
     _solve: (id, k) => { const d = getDef(id); return d ? solve3(d, poseAt(d, k)).J : null; },
-    snap: (id, k, size) => load().then(() => snap(id, k, size || 300)), // debugging / previews
+    snap: (id, k, size, yaw) => load().then(() => snap(id, k, size || 300, yaw)), // debugging / previews
     turntable,
     live: (id, ph, now) => poseLive(getDef(id), ph, now || 0), // the polished pose at a phase (debugging / previews)
     style: figStyle,
@@ -1480,7 +1543,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       const old = CB; CB = null; cbloading = null;
       if (old && old.keep) old.keep.forEach((x) => x.dispose && x.dispose());
       Object.keys(thumbs).forEach((k) => { if (k.startsWith('custom#')) delete thumbs[k]; });
-      try { localStorage.setItem('gfj.figthumbs.v10', JSON.stringify(thumbs)); } catch (e) {}
+      saveThumbs();
     },
     setDQ(on) { DQ_ON = !!on; }, // v4.4: dual-quaternion skinning on/off (for before/after checks)
     setHonest(on) { try { localStorage.setItem('gfj.honest', on ? '1' : '0'); } catch (e) {} Object.keys(scenes).forEach((id) => { if (!hero || hero.id !== id) dispose(id); }); if (hero && hero.id) { const id = hero.id; dispose(id); hero.id = null; hero.el = null; } },

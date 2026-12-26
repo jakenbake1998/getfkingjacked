@@ -342,7 +342,7 @@
   const charChanged = (msg) => { if (window.Figure3D) { Figure3D.reloadCustom && Figure3D.reloadCustom(); Figure3D.setStyle(localStorage.getItem('gfj.char') ? 'custom' : 'jake3d'); } render(); msg && toast(msg); };
   function openBuilder(el, opts) {
     if (el._opening) return; el._opening = true;
-    import('./custom/builder.js?v=6').then((B) => B.open(Object.assign({
+    import('./custom/builder.js?v=7').then((B) => B.open(Object.assign({
       onSave: (c) => charChanged('Saved as character ' + ((c && c.slot) + 1)),
       onClose: () => { el._opening = false; },
     }, opts))).catch(() => { el._opening = false; toast('Could not open the builder. Check your connection.'); });
@@ -1180,7 +1180,7 @@
           ? `<div class="ch-slot ${st === 'custom' && act === i ? 'on' : ''}"><button class="ch-use ${st === 'custom' && act === i ? 'on' : ''}" data-act="charuse" data-i="${i}" aria-pressed="${st === 'custom' && act === i}">${st === 'custom' && act === i ? `<span class="fig-prev" data-prev="custom">${c.thumb ? `<img src="${c.thumb}" alt="">` : ''}</span>` : c.thumb ? `<img class="fig-prev" src="${c.thumb}" alt="">` : '<span class="fig-prev ch-ph"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg></span>'}<b>${c.name ? esc(c.name) : 'Character ' + (i + 1)}</b><small>${c.kind === 'file' ? '3D file' : (c.sex === 'female' ? 'Female' : 'Male') + (c.face ? ', your face' : '')}</small><span class="tile-check"></span></button>
              <div class="ch-acts"><button data-act="${c.kind === 'file' ? 'modelinfo' : 'charedit'}" data-i="${i}">${c.kind === 'file' ? 'Change' : 'Edit'}</button><button data-act="chardel" data-i="${i}" aria-label="Delete character ${i + 1}">Delete</button></div></div>`
           : `<div class="ch-slot"><button class="ch-use ch-new" data-act="charnew" data-i="${i}">${PH}<b>New character</b><small>Empty slot ${i + 1}</small></button></div>`;
-        const mine = `<div class="ch-head"><b>Make your own</b><small>Save up to 3. Tap one to use it.</small></div><div class="ch-slots">${slots.map(slotCard).join('')}</div>${full ? '<button class="btn-quiet ch-more" data-act="charnew" data-i="-1">Make another (replaces one)</button>' : ''}<button class="btn-quiet ch-more" data-act="modelinfo" data-i="-1">Upload a 3D figure (.glb)</button><input type="file" id="fileglb" hidden>`;
+        const mine = `<div class="ch-head"><b>Make your own</b><small>Save up to 3. Tap one to use it.</small></div><div class="ch-slots">${slots.map(slotCard).join('')}</div>${full ? '<button class="btn-quiet ch-more" data-act="charnew" data-i="-1">Make another (replaces one)</button>' : ''}<button class="btn-quiet ch-more" data-act="modelinfo" data-i="-1">Upload a 3D figure (.glb)</button><input type="file" id="fileglb" accept=".glb,model/gltf-binary,application/octet-stream" hidden>`;
         return `<div class="fig-opts">${opt('jake3d', 'Jake', 'The real 3D you')}${opt('classic', 'Classic', 'Grey figure, worked muscles lit up')}${opt('male', 'Basic male', 'Drawn guy, blue tank')}${opt('female', 'Basic female', 'Brown hair, brown eyes')}</div>${mine}`; })()}</div>` : ''}</div>
 
       ${ddHead('data', 'Your data', 'Import, export and backups', 'folder')}${ddOpen('data') ? `<div class="dd-b dd-pad">
@@ -1193,7 +1193,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.8</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.8.1</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Settings: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button></div>
@@ -1238,7 +1238,8 @@
   // ---------------- actions ----------------
   function updateSet(i, j, field, val) {
     const plan = curPlan();
-    const it = plan.items[i];
+    const it = plan && plan.items[i];
+    if (!it || !it.sets[j]) return; // that set was removed while its box was still being typed in
     it.sets[j][field] = val;
     if (it.sets[j].warm) return E.save();
     for (let k = j + 1; k < it.sets.length; k++) if (!it.sets[k].done && !it.sets[k].warm) it.sets[k][field] = val;
@@ -1381,7 +1382,8 @@
       case 'machclear': machineSave(null); break;
       case 'addwarm': addWarm(curPlan().items[i]); setOpen = null; render(); break;
       case 'w': case 'r': {
-        const it = curPlan().items[i], st = it.sets[j], ex = E.exInfo(it.ex), d = +el.dataset.d;
+        const it = curPlan().items[i], st = it && it.sets[j]; if (!st) { render(); break; } // the set is gone: just redraw
+        const ex = E.exInfo(it.ex), d = +el.dataset.d;
         const val = act === 'w' ? E.nudgeW(st.w, ex, d) : Math.max(0, st.r + d * (ex.unit === 'sec' ? 5 : 1));
         updateSet(i, j, act, val); render(); break;
       }
@@ -1766,12 +1768,13 @@
       E.S.steps[todayKey()] = v; E.save(); render();
     } else if (t.id === 'fileglb') { // v4.8: an uploaded 3D figure: read it, show it, then ask before saving
       const f = t.files && t.files[0]; t.value = ''; if (!f) return;
-      sheet('<h3>Reading your figure</h3><p>This can take a few seconds.</p>');
+      sheet('<h3 id="mdl-reading">Reading your figure</h3><p>This can take a few seconds.</p>');
       Promise.all([import('./vendor/three.module.min.js'), import('./vendor/GLTFLoader.js'), import('./custom/model.js')]).then(([T, G, M]) => new Promise((r) => setTimeout(r, 60)).then(() => M.readModel(T, G.GLTFLoader, f)).then((m) => {
+        const rd = $('#mdl-reading'); if (!rd || rd.closest('.closing')) { m.scene.traverse((x) => { if (x.isMesh) { x.geometry.dispose(); [].concat(x.material).forEach((q) => { q.map && q.map.dispose(); q.dispose(); }); } }); return; } // closed while it was reading: they changed their mind
         ui.model = { file: f, thumb: M.portrait(T, m) };
         m.scene.traverse((x) => { if (x.isMesh) { x.geometry.dispose(); [].concat(x.material).forEach((q) => { q.map && q.map.dispose(); q.normalMap && q.normalMap.dispose(); q.dispose(); }); } });
         sheet(`<h3>Does this look right?</h3><img class="mdl-pic" src="${ui.model.thumb}" alt="Your 3D figure">${m.fingers ? '' : '<p>This file has no finger bones the app can use, so it will borrow the app’s gripping hands in your skin tone.</p>'}<input class="mdl-name" id="mdlname" maxlength="14" placeholder="Name it" aria-label="Name" autocomplete="off"><button class="btn-main" data-act="modelsave">Save figure</button><button class="btn-quiet" data-act="close">Cancel</button>`);
-      }).catch((e) => { console.warn('3D file', e); sheet(`<h3>That file won’t work</h3><p>${esc(M.problemText(e))}</p><button class="btn-main" data-act="modelpick">Choose another file</button><button class="btn-quiet" data-act="close">Close</button>`); }))
+      }).catch((e) => { console.warn('3D file', e); if (!$('#mdl-reading')) return; sheet(`<h3>That file won’t work</h3><p>${esc(M.problemText(e))}</p><button class="btn-main" data-act="modelpick">Choose another file</button><button class="btn-quiet" data-act="close">Close</button>`); }))
         .catch(() => { closeSheet(); toast('Could not open the file. Check your connection.'); });
     } else if (t.id === 'filebk' || t.id === 'filefb') {
       const f = t.files[0];

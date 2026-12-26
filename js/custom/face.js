@@ -130,7 +130,8 @@ export async function readPhotos(T, front, sides = []) {
     M = similarity(T, S3, P3, vis.map((k) => k + 0.02)); // line it up by the half you can see
     used++; const v = new T.Vector3(), trust = sstep(0.25, 0.8, turn);
     P3.forEach((q, i) => { v.set(...S3[i]).applyMatrix4(M); const d = Math.max(-0.12, Math.min(0.12, (v.z - q[2]) / fwid)) * fwid, k = vis[i] * trust; dz[i] += k * d; dw[i] += k; dz[MIR[i]] += k * d; dw[MIR[i]] += k; }); // the same depth on both halves
-    if (turn > 0.3) { const r = await sideRec(sc, S3); r.sg = sg; r.turn = turn; const at = sideRecs.findIndex((q) => q.sg === sg); if (at < 0) sideRecs.push(r); else if (sideRecs[at].turn < turn) sideRecs[at] = r; }
+    if (turn <= 0.3) sideOk[sideOk.length - 1] = 'front'; // looking at the camera: no side to show
+    else { const r = await sideRec(sc, S3); r.sg = sg; r.turn = turn; const at = sideRecs.findIndex((q) => q.sg === sg); if (at < 0) sideRecs.push(r); else { sideOk[sideOk.length - 1] = 'same'; if (sideRecs[at].turn < turn) sideRecs[at] = r; } }
   }
   P3 = P3.map((q, i) => [q[0], q[1], q[2] + (dw[i] > 0.05 ? (dz[i] / dw[i]) * 0.75 : 0)]);
   // colours, from the whole photo

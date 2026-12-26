@@ -206,7 +206,7 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
     const cell = (k, label, img, state, note, off) => `<label class="cb-shot ${img ? 'has' : ''} ${state || ''} ${off ? 'off' : ''}"><span class="pic">${img ? `<img src="${img}" alt="">` : CAM}${state === 'ok' ? '<span class="tag">✓</span>' : state === 'bad' ? '<span class="tag">!</span>' : ''}</span><b>${label}</b><small>${note}</small><input type="file" accept="image/*" data-f="${k}"></label>`;
     const sideCell = (i, label) => {
       const img = S.sideUrls[i] || sideTh[i], ok = sideOk[i];
-      return cell('side' + i, label, img, img ? (ok ? 'ok' : ok === false ? 'bad' : '') : '', img ? (ok ? 'Used for this side' : ok === false ? 'No face found. Tap to retake.' : 'Reading…') : 'Optional. Turn your head ' + (i ? 'right' : 'left'), !fr || busy);
+      return cell('side' + i, label, img, img ? (ok === true ? 'ok' : ok != null ? 'bad' : '') : '', img ? (ok === true ? 'Used for this side' : ok === 'front' ? 'Turn your head more. Tap to retake.' : ok === 'same' ? 'Same side as the other photo. Tap to retake.' : ok === false ? 'No face found. Tap to retake.' : 'Reading…') : 'Optional. Turn your head ' + (i ? 'right' : 'left'), !fr || busy);
     };
     box.innerHTML = cell('front', 'Front', S.faceUrl, fr ? 'ok' : '', fr ? 'Your face. Tap to retake.' : 'Look straight at the camera', busy) + sideCell(0, 'Right side') + sideCell(1, 'Left side');
     $('#cb-faceHint').textContent = !fr ? 'Start with a clear front photo in good light. Your photos stay on this phone.'
@@ -233,11 +233,11 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
       await setFace(rec);
       if (side === false) { S.cfg.skin = rec.skin; S.cfg.hair = rec.hair; if (S.body) looks(); }
       S.view = 'face'; frame(); swatches();
-      const isSide = side !== false, sideBad = isSide && (rec.sideOk || [])[side] === false;
-      status(!isSide ? 'Front photo added. Add side photos if you like, or tap Save.' : sideBad ? 'That side photo had no face the reader could find, so it wasn’t used. Try one with your whole profile in view.' : 'Side photo added and used. Tap Save to keep it.', sideBad);
+      const isSide = side !== false, sideWas = isSide ? (rec.sideOk || [])[side] : true, sideBad = sideWas !== true;
+      status(!isSide ? 'Front photo added. Add side photos if you like, or tap Save.' : sideWas === 'front' ? 'That photo looks straight at the camera. Turn your head to the side and try again.' : sideWas === 'same' ? 'Both side photos show the same side. Turn the other way for this one.' : sideBad ? 'That side photo had no face the reader could find, so it wasn’t used. Try one with your whole profile in view.' : 'Side photo added and used. Tap Save to keep it.', sideBad);
     } catch (e) {
       status((e && e.message) || 'Could not read that photo.', true);
-      if (!S.face) S.front = null;
+      if (side === false || !S.face) S.front = null; // a bad retake: go back to the saved front photo
       if (side != null && side !== false) { S.sides[side] = null; S.sideUrls[side] = null; }
     } finally { S.busy = false; $('.cb-save').disabled = false; shots(); }
   }
@@ -246,12 +246,11 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
     const f = inp.files[0]; inp.value = '';
     let c; try { c = await fileToCanvas(f); } catch (er) { status('Could not open that picture.', true); return; }
     const side = inp.dataset.f === 'front' ? false : +inp.dataset.f.slice(4);
-    if (side === false) { S.front = c; S.sides = [null, null]; S.sideUrls = []; }
-    else {
-      if (!S.front && S.face) S.front = await fileToCanvas(S.face.blob);
+    {
+      if (side === false) S.front = c; else if (!S.front && S.face) S.front = await fileToCanvas(S.face.blob);
       const sb = (S.face && S.face.sideBlobs) || []; // reopened later: bring back the other side photo too, so it isn't dropped
       for (let j = 0; j < 2; j++) if (j !== side && !S.sides[j] && sb[j]) { try { S.sides[j] = await fileToCanvas(sb[j]); S.sideUrls[j] = (S.face.sideThumbs || [])[j] || null; } catch (er) {} }
-      S.sides[side] = c; S.sideUrls[side] = c.toDataURL('image/jpeg', 0.7); } // reopened later: the saved face picture stands in for the front photo
+      if (side !== false) { S.sides[side] = c; S.sideUrls[side] = c.toDataURL('image/jpeg', 0.7); } } // reopened later: the saved face picture stands in for the front photo
     photos(side);
   });
   musEl.addEventListener('input', () => { S.cfg.muscle = musEl.value / 100; dials(); });
