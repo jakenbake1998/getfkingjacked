@@ -342,7 +342,7 @@
   const charChanged = (msg) => { if (window.Figure3D) { Figure3D.reloadCustom && Figure3D.reloadCustom(); Figure3D.setStyle(localStorage.getItem('gfj.char') ? 'custom' : 'jake3d'); } render(); msg && toast(msg); };
   function openBuilder(el, opts) {
     if (el._opening) return; el._opening = true;
-    import('./custom/builder.js?v=5').then((B) => B.open(Object.assign({
+    import('./custom/builder.js?v=6').then((B) => B.open(Object.assign({
       onSave: (c) => charChanged('Saved as character ' + ((c && c.slot) + 1)),
       onClose: () => { el._opening = false; },
     }, opts))).catch(() => { el._opening = false; toast('Could not open the builder. Check your connection.'); });
@@ -1177,10 +1177,10 @@
         const slots = charSlots(), act = activeCharSlot(slots), full = slots.every(Boolean);
         const PH = '<span class="fig-prev fig-plus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/><path d="M19 3v5M16.5 5.5h5"/></svg></span>';
         const slotCard = (c, i) => c
-          ? `<div class="ch-slot ${st === 'custom' && act === i ? 'on' : ''}"><button class="ch-use ${st === 'custom' && act === i ? 'on' : ''}" data-act="charuse" data-i="${i}" aria-pressed="${st === 'custom' && act === i}">${st === 'custom' && act === i ? `<span class="fig-prev" data-prev="custom">${c.thumb ? `<img src="${c.thumb}" alt="">` : ''}</span>` : c.thumb ? `<img class="fig-prev" src="${c.thumb}" alt="">` : '<span class="fig-prev ch-ph"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg></span>'}<b>Character ${i + 1}</b><small>${c.sex === 'female' ? 'Female' : 'Male'}${c.face ? ', your face' : ''}</small><span class="tile-check"></span></button>
-             <div class="ch-acts"><button data-act="charedit" data-i="${i}">Edit</button><button data-act="chardel" data-i="${i}" aria-label="Delete character ${i + 1}">Delete</button></div></div>`
+          ? `<div class="ch-slot ${st === 'custom' && act === i ? 'on' : ''}"><button class="ch-use ${st === 'custom' && act === i ? 'on' : ''}" data-act="charuse" data-i="${i}" aria-pressed="${st === 'custom' && act === i}">${st === 'custom' && act === i ? `<span class="fig-prev" data-prev="custom">${c.thumb ? `<img src="${c.thumb}" alt="">` : ''}</span>` : c.thumb ? `<img class="fig-prev" src="${c.thumb}" alt="">` : '<span class="fig-prev ch-ph"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg></span>'}<b>${c.name ? esc(c.name) : 'Character ' + (i + 1)}</b><small>${c.kind === 'file' ? '3D file' : (c.sex === 'female' ? 'Female' : 'Male') + (c.face ? ', your face' : '')}</small><span class="tile-check"></span></button>
+             <div class="ch-acts"><button data-act="${c.kind === 'file' ? 'modelinfo' : 'charedit'}" data-i="${i}">${c.kind === 'file' ? 'Change' : 'Edit'}</button><button data-act="chardel" data-i="${i}" aria-label="Delete character ${i + 1}">Delete</button></div></div>`
           : `<div class="ch-slot"><button class="ch-use ch-new" data-act="charnew" data-i="${i}">${PH}<b>New character</b><small>Empty slot ${i + 1}</small></button></div>`;
-        const mine = `<div class="ch-head"><b>Make your own</b><small>Save up to 3. Tap one to use it.</small></div><div class="ch-slots">${slots.map(slotCard).join('')}</div>${full ? '<button class="btn-quiet ch-more" data-act="charnew" data-i="-1">Make another (replaces one)</button>' : ''}`;
+        const mine = `<div class="ch-head"><b>Make your own</b><small>Save up to 3. Tap one to use it.</small></div><div class="ch-slots">${slots.map(slotCard).join('')}</div>${full ? '<button class="btn-quiet ch-more" data-act="charnew" data-i="-1">Make another (replaces one)</button>' : ''}<button class="btn-quiet ch-more" data-act="modelinfo" data-i="-1">Upload a 3D figure (.glb)</button><input type="file" id="fileglb" hidden>`;
         return `<div class="fig-opts">${opt('jake3d', 'Jake', 'The real 3D you')}${opt('classic', 'Classic', 'Grey figure, worked muscles lit up')}${opt('male', 'Basic male', 'Drawn guy, blue tank')}${opt('female', 'Basic female', 'Brown hair, brown eyes')}</div>${mine}`; })()}</div>` : ''}</div>
 
       ${ddHead('data', 'Your data', 'Import, export and backups', 'folder')}${ddOpen('data') ? `<div class="dd-b dd-pad">
@@ -1193,7 +1193,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.7.4</div>`;
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.8</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Settings: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button></div>
@@ -1305,12 +1305,24 @@
         break;
       }
       case 'charnew': { const i = +el.dataset.i; openBuilder(el, i >= 0 ? { slot: i, fresh: true } : { fresh: true }); break; }
+      case 'modelinfo': ui.modelSlot = +el.dataset.i;
+        sheet(`<h3>Upload a 3D figure</h3><p>Got a 3D model of yourself? It can do your exercises. It stays on this phone.</p><ul class="mdl-need"><li><b>A .glb file</b>, up to 60 MB</li><li><b>One standing person</b>, arms out to the sides</li><li><b>Rigged</b>, so it has a skeleton. Mixamo and Higgsfield can both add one.</li></ul><button class="btn-main" data-act="modelpick">Choose file</button><button class="btn-quiet" data-act="close">Not now</button>`); break;
+      case 'modelpick': $('#fileglb') && $('#fileglb').click(); break;
+      case 'modelsave': case 'modelput': { const m = ui.model; if (!m || m.busy) break;
+        if (el.dataset.act === 'modelsave') m.name = ($('#mdlname') ? $('#mdlname').value : '').trim().slice(0, 14);
+        let to = el.dataset.act === 'modelput' ? +el.dataset.i : ui.modelSlot; const a = charSlots();
+        if (!(to >= 0)) to = a.findIndex((x) => !x);
+        if (!(to >= 0)) { sheet(`<h3>Replace which character?</h3><p>You can keep 3. The one you pick is replaced.</p>${a.map((c, i) => `<button class="btn-quiet" data-act="modelput" data-i="${i}">${c.name ? esc(c.name) : 'Character ' + (i + 1)}</button>`).join('')}<button class="btn-quiet" data-act="close">Keep them all</button>`); break; }
+        m.busy = true;
+        Promise.all([import('./custom/char.js'), import('./custom/face.js')]).then(([C, F]) => F.saveModel(m.file, to).then(() => { F.deleteFace(to); C.setCfg(Object.assign(C.defaults('male'), { kind: 'file', name: m.name || '3D figure', thumb: m.thumb }), to); ui.model = null; closeSheet(); charChanged('Saved. Your 3D figure is in use.'); }))
+          .catch(() => { m.busy = false; toast('Could not save it. This phone may be out of space.'); });
+        break; }
       case 'charedit': openBuilder(el, { slot: +el.dataset.i }); break;
       case 'charuse': import('./custom/char.js').then((C) => { C.getSlots(); C.useSlot(+el.dataset.i); charChanged('Figure: character ' + (+el.dataset.i + 1)); }); break;
       case 'chardel': { const i = +el.dataset.i;
         sheet(`<h3>Delete character ${i + 1}?</h3><p>Its body, hair and face photo are removed from this phone. This can’t be undone.</p><button class="btn-main" style="background:#e5484d;color:#fff" data-act="chardelok" data-i="${i}">Delete character ${i + 1}</button><button class="btn-quiet" data-act="close">Keep it</button>`); break; }
       case 'chardelok': { const i = +el.dataset.i; closeSheet();
-        Promise.all([import('./custom/char.js'), import('./custom/face.js')]).then(([C, F]) => { C.deleteSlot(i); F.deleteFace(i); charChanged('Character ' + (i + 1) + ' deleted'); }); break; }
+        Promise.all([import('./custom/char.js'), import('./custom/face.js')]).then(([C, F]) => { C.deleteSlot(i); F.deleteFace(i); F.deleteModel(i); charChanged('Character ' + (i + 1) + ' deleted'); }); break; }
       case 'figstyle': if (window.Figure3D && Figure3D.setStyle) { Figure3D.setStyle(el.dataset.k); render(); toast('Figure: ' + ({ jake3d: 'Jake', classic: 'Classic', male: 'Basic male', female: 'Basic female' }[el.dataset.k] || 'Classic')); } break;
       case 'plandraft': { const k = el.dataset.k, v = el.dataset.v; ui.planDraft = ui.planDraft || {}; ui.planDraft[k] = isNaN(+v) ? v : +v; render(); break; }
       case 'stepsw': { const P = E.S.profile; if (P.stepGoal) { P.lastStepGoal = P.stepGoal; P.stepGoal = 0; } else P.stepGoal = P.lastStepGoal || 8000; E.save(); render(); toast(P.stepGoal ? 'Step counter on' : 'Step counter off'); break; }
@@ -1752,6 +1764,15 @@
     } else if (t.id === 'steps-in') {
       const v = parseInt(t.value.replace(/\D/g, ''), 10) || 0;
       E.S.steps[todayKey()] = v; E.save(); render();
+    } else if (t.id === 'fileglb') { // v4.8: an uploaded 3D figure: read it, show it, then ask before saving
+      const f = t.files && t.files[0]; t.value = ''; if (!f) return;
+      sheet('<h3>Reading your figure</h3><p>This can take a few seconds.</p>');
+      Promise.all([import('./vendor/three.module.min.js'), import('./vendor/GLTFLoader.js'), import('./custom/model.js')]).then(([T, G, M]) => new Promise((r) => setTimeout(r, 60)).then(() => M.readModel(T, G.GLTFLoader, f)).then((m) => {
+        ui.model = { file: f, thumb: M.portrait(T, m) };
+        m.scene.traverse((x) => { if (x.isMesh) { x.geometry.dispose(); [].concat(x.material).forEach((q) => { q.map && q.map.dispose(); q.normalMap && q.normalMap.dispose(); q.dispose(); }); } });
+        sheet(`<h3>Does this look right?</h3><img class="mdl-pic" src="${ui.model.thumb}" alt="Your 3D figure">${m.fingers ? '' : '<p>This file has no finger bones the app can use, so it will borrow the app’s gripping hands in your skin tone.</p>'}<input class="mdl-name" id="mdlname" maxlength="14" placeholder="Name it" aria-label="Name" autocomplete="off"><button class="btn-main" data-act="modelsave">Save figure</button><button class="btn-quiet" data-act="close">Cancel</button>`);
+      }).catch((e) => { console.warn('3D file', e); sheet(`<h3>That file won’t work</h3><p>${esc(M.problemText(e))}</p><button class="btn-main" data-act="modelpick">Choose another file</button><button class="btn-quiet" data-act="close">Close</button>`); }))
+        .catch(() => { closeSheet(); toast('Could not open the file. Check your connection.'); });
     } else if (t.id === 'filebk' || t.id === 'filefb') {
       const f = t.files[0];
       t.value = ''; // so picking the same file again still works

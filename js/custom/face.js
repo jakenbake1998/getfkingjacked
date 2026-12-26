@@ -32,7 +32,7 @@ export function tracker() {
     };
     // a face that's small in the picture (side photos, selfies held far away): try zoomed-in crops, then map the points back
     const CROPS = [[0.1, 0.1, 0.8, 0.8], [0.15, 0.05, 0.7, 0.6], [0.2, 0.15, 0.6, 0.6], [0, 0, 0.75, 0.75], [0.25, 0, 0.75, 0.75], [0.1, 0.2, 0.8, 0.7]];
-    return (im) => {
+    const find = (im) => {
       const L = once(im); if (L) return L;
       const W = im.width, H = im.height;
       for (const [cx, cy, cw, ch] of CROPS) {
@@ -43,6 +43,7 @@ export function tracker() {
       }
       return null;
     };
+    find.mirror = MIR; return find;
   })().catch((e) => { trk = null; throw e; }));
 }
 
@@ -102,6 +103,15 @@ function naturalSkin(c) {
   const up = Math.min(1.14, 250 / (Math.max(...w) * k2)); // photos taken indoors come out a little dark in the app's own light
   return w.map((v) => Math.min(255, v * k2 * up));
 }
+// one side photo, cropped to the head with room for the cheek and jaw behind the face, and its landmarks in that crop's pixels
+async function sideRec(c, S3) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; S3.forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+  const g = (y1 - y0) * 0.35; x0 = Math.max(0, Math.floor(x0 - g)); x1 = Math.min(c.width, Math.ceil(x1 + g)); y0 = Math.max(0, Math.floor(y0 - g * 0.5)); y1 = Math.min(c.height, Math.ceil(y1 + g * 0.6));
+  const s = Math.min(1, 512 / Math.max(x1 - x0, y1 - y0)), k = document.createElement('canvas'); k.width = Math.round((x1 - x0) * s); k.height = Math.round((y1 - y0) * s);
+  k.getContext('2d').drawImage(c, x0, y0, x1 - x0, y1 - y0, 0, 0, k.width, k.height);
+  const lm = new Float32Array(N * 3); S3.forEach(([x, y, z], i) => { lm[3 * i] = (x - x0) * s; lm[3 * i + 1] = (y - y0) * s; lm[3 * i + 2] = z * s; });
+  return { w: k.width, h: k.height, lm, blob: await new Promise((res) => k.toBlob(res, 'image/jpeg', 0.9)) };
+}
 export async function readPhotos(T, front, sides = []) {
   const detect = await tracker();
   const L = detect(front);
@@ -109,15 +119,20 @@ export async function readPhotos(T, front, sides = []) {
   const PW = front.width, PH = front.height;
   let P3 = L.map((p) => [p.x * PW, p.y * PH, p.z * PW]);
   // side photos: line each one's 3D read up with the front's and average the depth (a side view sees the nose and chin best)
-  let used = 0; const sideOk = [];
+  let used = 0; const sideOk = [], sideRecs = [], xc = P3[1][0], fwid = Math.abs(P3[454][0] - P3[234][0]) || 1, dz = new Float64Array(N), dw = new Float64Array(N), MIR = detect.mirror;
   for (const sc of sides) {
     if (!sc) { sideOk.push(null); continue; }
     const Ls = detect(sc); sideOk.push(!!Ls); if (!Ls) continue;
     const S3 = Ls.map((p) => [p.x * sc.width, p.y * sc.height, p.z * sc.width]);
-    const M = similarity(T, S3, P3), v = new T.Vector3();
-    used++;
-    P3 = P3.map((p, i) => { v.set(...S3[i]).applyMatrix4(M); return [p[0], p[1], (p[2] * used + v.z) / (used + 1)]; });
+    let M = similarity(T, S3, P3);
+    const toCam = new T.Vector3(0, 0, -1).transformDirection(M), sg = Math.sign(toCam.x) || 1, turn = Math.atan2(Math.abs(toCam.x), Math.max(0.01, -toCam.z)); // which side of the face it shows, and how far the head is turned
+    const vis = P3.map((q) => sstep(-0.08, 0.12, (sg * (q[0] - xc)) / fwid));
+    M = similarity(T, S3, P3, vis.map((k) => k + 0.02)); // line it up by the half you can see
+    used++; const v = new T.Vector3(), trust = sstep(0.25, 0.8, turn);
+    P3.forEach((q, i) => { v.set(...S3[i]).applyMatrix4(M); const d = Math.max(-0.12, Math.min(0.12, (v.z - q[2]) / fwid)) * fwid, k = vis[i] * trust; dz[i] += k * d; dw[i] += k; dz[MIR[i]] += k * d; dw[MIR[i]] += k; }); // the same depth on both halves
+    if (turn > 0.3) { const r = await sideRec(sc, S3); r.sg = sg; r.turn = turn; const at = sideRecs.findIndex((q) => q.sg === sg); if (at < 0) sideRecs.push(r); else if (sideRecs[at].turn < turn) sideRecs[at] = r; }
   }
+  P3 = P3.map((q, i) => [q[0], q[1], q[2] + (dw[i] > 0.05 ? (dz[i] / dw[i]) * 0.75 : 0)]);
   // colours, from the whole photo
   const px = front.getContext('2d', { willReadFrequently: true });
   const L2 = (i) => [L[i].x * PW, L[i].y * PH];
@@ -146,7 +161,7 @@ export async function readPhotos(T, front, sides = []) {
   const blob = await new Promise((res) => cc.toBlob(res, 'image/jpeg', 0.9));
   const lm = new Float32Array(N * 3); P3.forEach(([x, y, z], i) => { lm[3 * i] = (x - x0) * s; lm[3 * i + 1] = (y - y0) * s; lm[3 * i + 2] = z * s; });
   const sideBlobs = await Promise.all(sides.map((c) => { if (!c) return null; const k = Math.min(1, 900 / Math.max(c.width, c.height)), t = document.createElement('canvas'); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return new Promise((res) => t.toBlob(res, 'image/jpeg', 0.85)); }));
-  return { v: 1, w: cw, h: ch, lm, blob, skin: hex(skinFix), hair: hex(hairRGB), sides: used, sideOk, sideThumbs: sides.map((c) => (c ? thumbOf(c) : null)), sideBlobs };
+  return { v: 1, w: cw, h: ch, lm, blob, skin: hex(skinFix), hair: hex(hairRGB), sides: used, sideRecs, sideOk, sideThumbs: sides.map((c) => (c ? thumbOf(c) : null)), sideBlobs };
 }
 
 // ---------------------------------------------------------------- the body's own head landmarks (made once, ahead of time)
@@ -189,16 +204,18 @@ export function fitFace(T, mesh, head, rec, tex) {
   const fuv = new Float32Array(n * 3);
   if (!geo.attributes.fuv) geo.setAttribute('fuv', new T.BufferAttribute(fuv, 3));
   else { geo.attributes.fuv.array.fill(0); geo.attributes.fuv.needsUpdate = true; }
+  if (!geo.attributes.suv) geo.setAttribute('suv', new T.BufferAttribute(new Float32Array(n * 4), 4));
+  else { geo.attributes.suv.array.fill(0); geo.attributes.suv.needsUpdate = true; }
   const mat = mesh.material;
   if (!mat.userData.faceU) { // wrap the body's shader once: mix the photo over the skin where fuv.z says
-    const U = (mat.userData.faceU = { facePhoto: { value: null }, faceOn: { value: 0 }, faceSkin: { value: new T.Color(1, 1, 1) } }), orig = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+    const U = (mat.userData.faceU = { facePhoto: { value: null }, faceOn: { value: 0 }, faceSkin: { value: new T.Color(1, 1, 1) }, sideA: { value: null }, sideB: { value: null } }), orig = mat.onBeforeCompile, key = mat.customProgramCacheKey;
     mat.onBeforeCompile = (sh, r) => {
       orig.call(mat, sh, r); Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 fuv; varying vec3 vFuv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFuv = fuv;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D facePhoto; uniform float faceOn; uniform vec3 faceSkin; varying vec3 vFuv;')
-        .replace('diffuseColor.rgb = paint(vec4(vColor), vRest);', 'diffuseColor.rgb = paint(vec4(vColor), vRest);\n  if (faceOn > 0.5 && vFuv.z > 0.001) { vec4 fp = texture2D(facePhoto, vFuv.xy); diffuseColor.rgb = mix(diffuseColor.rgb, fp.rgb * c_skin / faceSkin, clamp(vFuv.z, 0.0, 1.0) * fp.a); }');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 fuv; attribute vec4 suv; varying vec3 vFuv; varying vec4 vSuv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFuv = fuv; vSuv = suv;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D facePhoto; uniform float faceOn; uniform vec3 faceSkin; uniform sampler2D sideA, sideB; varying vec3 vFuv; varying vec4 vSuv;')
+        .replace('diffuseColor.rgb = paint(vec4(vColor), vRest);', 'diffuseColor.rgb = paint(vec4(vColor), vRest);\n  if (faceOn > 0.5 && vSuv.z > 0.001) { vec4 sp = vSuv.w > 0.5 ? texture2D(sideA, vSuv.xy) : texture2D(sideB, vSuv.xy); diffuseColor.rgb = mix(diffuseColor.rgb, sp.rgb * c_skin / faceSkin, clamp(vSuv.z, 0.0, 1.0) * sp.a); }\n  if (faceOn > 0.5 && vFuv.z > 0.001) { vec4 fp = texture2D(facePhoto, vFuv.xy); diffuseColor.rgb = mix(diffuseColor.rgb, fp.rgb * c_skin / faceSkin, clamp(vFuv.z, 0.0, 1.0) * fp.a); }');
     };
-    mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '-face2';
+    mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '-face3';
     mat.needsUpdate = true;
   }
   mesh.userData.photoFace = !!rec;
@@ -209,7 +226,7 @@ export function fitFace(T, mesh, head, rec, tex) {
   const S = head.S, M = head.M, PW = rec.w, PHh = rec.h, lm = rec.lm;
   const Pp = []; for (let i = 0; i < N; i++) Pp.push([lm[3 * i], -lm[3 * i + 1], -lm[3 * i + 2]]);
   const Sim = similarity(T, Pp, M), Pa = Pp.map((p) => new T.Vector3(...p).applyMatrix4(Sim).toArray());
-  const DZ = 0.6, C = [], D = [];
+  const DZ = rec.sideRecs && rec.sideRecs.length ? 0.85 : 0.6, C = [], D = [];
   const near = (q) => { let b = -1, bd = 1e9; for (let i = 0; i < n; i++) { if (kind[i] !== 1 || base[3 * i + 2] < J.Head.z + 0.01) continue; const e = (base[3 * i] - q[0]) ** 2 + (base[3 * i + 1] - q[1]) ** 2 + 0.3 * (base[3 * i + 2] - q[2]) ** 2; if (e < bd) { bd = e; b = i; } } return [base[3 * b], base[3 * b + 1], base[3 * b + 2]]; };
   for (const i of OVAL) if (!S[i]) { const q = near(M[i]); C.push(q); D.push([Pa[i][0] - q[0], Pa[i][1] - q[1], 0]); } // jaw corners and cheeks that fell just off this head's edge: pull its edge out to them
   for (let i = 0; i < N; i++) if (S[i]) { C.push(S[i]); D.push([Pa[i][0] - M[i][0], Pa[i][1] - M[i][1], (Pa[i][2] - M[i][2]) * DZ]); }
@@ -251,28 +268,59 @@ export function fitFace(T, mesh, head, rec, tex) {
   const box = (ids, gx, gy) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; ids.forEach((i) => { x0 = Math.min(x0, Pa[i][0]); x1 = Math.max(x1, Pa[i][0]); y0 = Math.min(y0, Pa[i][1]); y1 = Math.max(y1, Pa[i][1]); });
     return [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 + gx, (y1 - y0) / 2 + gy]; };
   const full = [box([33, 133, 159, 145], 0.006, 0.006), box([263, 362, 386, 374], 0.006, 0.006), box([61, 291, 0, 17], 0.006, 0.006)];
+  const sideMaps = fitSides(T, rec, tex, S, warpAt, mat.userData.faceU), SF = geo.attributes.suv.array, earX = earZ + 0.012;
   const F = geo.attributes.fuv.array, v = new T.Vector3(), nv = new T.Vector3();
   for (let i = 0; i < n; i++) {
     if (!isHead(i)) continue;
     v.fromBufferAttribute(pos, i); nv.fromBufferAttribute(nrm, i);
+    if (sideMaps && kind[i] === 1) { // cheek, temple and jaw from the side photo on that side (one photo does both, flipped), stopping short of the ear
+      const L = v.x > 0, q = sideMaps[L ? 0 : 1], x = q.flip ? -v.x : v.x, nx = q.flip ? -nv.x : nv.x;
+      SF[4 * i] = (q.m[0][0] * x + q.m[0][1] * v.y + q.m[0][2] * v.z + q.m[0][3]) / q.w; SF[4 * i + 1] = (q.m[1][0] * x + q.m[1][1] * v.y + q.m[1][2] * v.z + q.m[1][3]) / q.h; SF[4 * i + 3] = q.tex;
+      SF[4 * i + 2] = sstep(0.15, 0.5, nx * q.dir[0] + nv.y * q.dir[1] + nv.z * q.dir[2]) * sstep(earX, earX + 0.016, v.z) * sstep(chinY - 0.022, chinY - 0.002, v.y) * (1 - sstep(browY + 0.012, browY + 0.04, v.y)) * sstep(0.012, 0.03, Math.abs(v.x));
+    }
     if (v.z < earZ) continue;
     const p = v.clone().applyMatrix4(Inv), inFull = full.some(([cx, cy, rx, ry]) => ((v.x - cx) / rx) ** 2 + ((v.y - cy) / ry) ** 2 < 1);
-    const w = kind[i] >= 2 ? 0.45 : inFull ? 1 : sstep(0.003, 0.02, sd(v.x, v.y)) * sstep(0.1, 0.45, nv.dot(photoDir));
+    const w = kind[i] >= 2 ? 0.45 : inFull ? 1 : sstep(0.003, 0.02, sd(v.x, v.y)) * (sideMaps ? sstep(0.35, 0.72, nv.dot(photoDir)) : sstep(0.1, 0.45, nv.dot(photoDir)));
     F[3 * i] = p.x / PW; F[3 * i + 1] = -p.y / PHh; F[3 * i + 2] = w;
   }
-  geo.attributes.fuv.needsUpdate = true;
+  geo.attributes.fuv.needsUpdate = geo.attributes.suv.needsUpdate = true;
 }
 
-// The face picture as a texture. The photo's own light and shadow are evened out first (the app lights the figure itself, so they
+// How each side photo lands on the bent head: the best straight-line map from the head's own landmarks to the photo's, using the half it shows.
+function fitSides(T, rec, tex, S, warpAt, U) {
+  const R = rec.sideRecs || [], TX = (tex && tex.userData.sides) || [];
+  U.sideA.value = TX[0] || null; U.sideB.value = TX[1] || TX[0] || null;
+  if (!R.length || TX.length !== R.length) return null;
+  const Q = S.map((p) => { if (!p) return null; const d = warpAt(...p); return [p[0] + d[0], p[1] + d[1], p[2] + d[2]]; });
+  const maps = R.map((r, k) => {
+    const A = new Float64Array(16), bx = new Float64Array(4), by = new Float64Array(4), cz = 0.1;
+    Q.forEach((q, i) => { if (!q) return; const w = sstep(-0.008, 0.02, r.sg * q[0]); if (w <= 0) return; const f = [q[0], q[1], q[2], cz];
+      for (let a = 0; a < 4; a++) { for (let b = 0; b < 4; b++) A[a * 4 + b] += w * f[a] * f[b]; bx[a] += w * f[a] * r.lm[3 * i]; by[a] += w * f[a] * r.lm[3 * i + 1]; } });
+    for (let a = 0; a < 4; a++) A[a * 5] += 1e-6;
+    const [mx, my] = cholSolve(A, [bx, by]).map((m) => [m[0], m[1], m[2], m[3] * cz]);
+    const d = new T.Vector3(...mx.slice(0, 3)).cross(new T.Vector3(...my.slice(0, 3))).normalize(); if (d.x * r.sg < 0) d.negate();
+    return { m: [mx, my], w: r.w, h: r.h, dir: d.toArray(), sg: r.sg, tex: k === 0 ? 1 : 0 };
+  });
+  return [1, -1].map((g) => { const own = maps.find((q) => q.sg === g); return own ? { ...own, flip: false } : { ...maps[0], flip: true }; });
+}
+
+// The face picture as a texture, with the side photos (if any) prepared the same way and carried along on it. The photo's own light and shadow are evened out first (the app lights the figure itself, so they
 // would count twice), which also makes its edges meet the body's skin. Alpha fades out hair or a hat hanging over the forehead.
 export async function photoTexture(T, rec) {
+  const t = await flatPhoto(T, rec, 0), R = rec.sideRecs || [];
+  if (R.length) { const fw = Math.abs(rec.lm[3 * 454] - rec.lm[3 * 234]) / Math.hypot(rec.lm[3 * 152] - rec.lm[30], rec.lm[3 * 152 + 1] - rec.lm[31]);
+    t.userData.sides = await Promise.all(R.map((r) => flatPhoto(T, { ...r, skin: rec.skin }, fw * Math.hypot(r.lm[3 * 152] - r.lm[30], r.lm[3 * 152 + 1] - r.lm[31]))));
+    t.addEventListener('dispose', () => t.userData.sides.forEach((q) => q.dispose())); }
+  return t;
+}
+async function flatPhoto(T, rec, sideW) { // sideW: a side photo's face width (its own outline is squashed)
   const bmp = await createImageBitmap(rec.blob), W = bmp.width, H = bmp.height, c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0); bmp.close && bmp.close();
   const im = x.getImageData(0, 0, W, H), d = im.data, lin = new Float32Array(256); for (let i = 0; i < 256; i++) { const v = i / 255; lin[i] = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }
-  const L = (i) => [rec.lm[3 * i], rec.lm[3 * i + 1]], fw = Math.abs(L(454)[0] - L(234)[0]);
+  const L = (i) => [rec.lm[3 * i], rec.lm[3 * i + 1]], fw = sideW || Math.abs(L(454)[0] - L(234)[0]);
   // face outline, minus eyes, brows, mouth and nostrils: the plain skin whose brightness we follow
   const mk = document.createElement('canvas'); mk.width = W; mk.height = H; const m = mk.getContext('2d', { willReadFrequently: true });
-  m.fillStyle = '#fff'; m.beginPath(); OVAL.forEach((i, k) => m[k ? 'lineTo' : 'moveTo'](...L(i))); m.fill(); m.fillStyle = '#000';
+  m.fillStyle = '#fff'; m.beginPath(); OVAL.forEach((i, k) => m[k ? 'lineTo' : 'moveTo'](...L(i))); m.fill(); if (sideW) { m.closePath(); m.strokeStyle = '#fff'; m.lineWidth = fw * 0.3; m.lineJoin = 'round'; m.stroke(); } m.fillStyle = '#000';
   const hole = (ids, gx, gy) => { const X = ids.map((i) => L(i)[0]), Y = ids.map((i) => L(i)[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y); m.beginPath(); m.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 + gx * fw, (y1 - y0) / 2 + gy * fw, 0, 0, 7); m.fill(); };
   hole([33, 133, 159, 145], 0.02, 0.03); hole([263, 362, 386, 374], 0.02, 0.03); hole([61, 291, 0, 17], 0.01, 0.01); hole(BROWS.slice(0, 5), 0.01, 0.01); hole(BROWS.slice(5), 0.01, 0.01); hole([98, 327, 2], 0.01, 0.02);
   const mask = m.getImageData(0, 0, W, H).data;
@@ -290,7 +338,7 @@ export async function photoTexture(T, rec) {
   const sk = new T.Color(rec.skin), target = [sk.r, sk.g, sk.b], browY = Math.min(...BROWS.map((i) => L(i)[1])), out = new Uint8Array(W * H * 4), K = 0.8, enc = (v) => { v = Math.min(1, v); return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); };
   for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) { const i = 4 * (y * W + xx), u = (xx * gw) / W, v = (y * gh) / H, ws = samp(A[3], u, v) + 1e-6;
     for (let k = 0; k < 3; k++) { const lo = samp(A[k], u, v) / ws, g = (target[k] / avg[k]) * Math.min(2.4, Math.max(0.5, (avg[k] / Math.max(lo, 1e-3)) ** K)); out[i + k] = enc(lin[d[i + k]] * g); }
-    const up = sstep(0, fw * 0.08, browY - y), lk = samp(A[4], u, v) / (samp(A[5], u, v) + 1e-6); out[i + 3] = 255 * (1 - up * (1 - sstep(0.3, 0.7, lk))); }
+    const up = sstep(0, fw * 0.08, browY - y), lk = samp(A[4], u, v) / (samp(A[5], u, v) + 1e-6); out[i + 3] = 255 * (sideW ? sstep(0.6, 0.92, lk) * sstep(0.02, 0.1, samp(A[3], u, v)) : 1 - up * (1 - sstep(0.3, 0.7, lk))); }
   const t = new T.DataTexture(out, W, H, T.RGBAFormat); t.colorSpace = T.SRGBColorSpace; t.flipY = false; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 }
@@ -303,4 +351,8 @@ const tx = (mode, fn) => open().then((db) => new Promise((res, rej) => { const t
 const fk = (slot) => (slot ? 'front' + slot : 'front');
 export const loadFace = (slot = 0) => tx('readonly', (s) => s.get(fk(slot))).catch(() => null);
 export const saveFace = (rec, slot = 0) => tx('readwrite', (s) => s.put(rec, fk(slot)));
+// v4.8: an uploaded 3D figure (.glb) per character slot, kept as it came
+export const loadModel = (slot = 0) => tx('readonly', (s) => s.get('model' + slot)).catch(() => null);
+export const saveModel = (blob, slot = 0) => tx('readwrite', (s) => s.put(blob, 'model' + slot));
+export const deleteModel = (slot = 0) => tx('readwrite', (s) => s.delete('model' + slot)).catch(() => {});
 export const deleteFace = (slot = 0) => tx('readwrite', (s) => s.delete(fk(slot))).catch(() => {});

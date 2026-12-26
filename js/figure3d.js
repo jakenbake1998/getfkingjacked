@@ -387,7 +387,8 @@
     }
     // v4.6: a custom body is scaled so its height matches the figure's (Jake's scan is 1.75 m); its head keeps the body's scale
     const gC = custom ? J3_G * 1.75 / Math.max(1.4, custom.height || 1.75) : J3_G;
-    return { scene: root, SU, bw, q, fb, len, region, soleY, frame, fingers: prepFingers(q), g: gC, gh: custom ? gC : J3_GH, custom: !!custom, keep: custom ? new Set() : undefined };
+    if (custom && custom.soleY != null) soleY = custom.soleY; // v4.8: an uploaded figure's shoes can be a part of their own
+    return { skinTone: custom ? custom.skin : null, scene: root, SU, bw, q, fb, len, region, soleY, frame, fingers: custom && custom.file && !custom.fingers ? null : prepFingers(q), g: gC, gh: custom ? gC : J3_GH, custom: !!custom, keep: custom ? new Set() : undefined };
   }
   // v3.6: the model's own hands with finger bones (models/jake_fingers.glb): a fist round whatever is held, flat when planted, relaxed when empty
   const FIST = { Thumb: [0, 37, 75], roll: 100, add: 56, Index: [75, 95, 60], Middle: [75, 95, 60], Ring: [75, 95, 60], Pinky: [75, 95, 60] };
@@ -892,14 +893,16 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       let sm = null; root.traverse((o) => { if (o.isSkinnedMesh && !sm) sm = o; });
       root.traverse((o) => {
         if (!o.isSkinnedMesh) return;
-        o.frustumCulled = false; const m = o.material;
+        o.frustumCulled = false; M3.keep.add(o.geometry); o.onBeforeRender = dqRender;
+        [].concat(o.material).forEach((m) => {
         if (!m.userData.dq) {
           const b = m.onBeforeCompile, k = m.customProgramCacheKey;
           m.onBeforeCompile = function (sh, r) { if (b) b.call(this, sh, r); dqPatch(sh); };
           m.customProgramCacheKey = function () { return (k ? k.call(this) : '') + '-dq'; };
           m.userData.dq = 1; m.needsUpdate = true;
         }
-        M3.keep.add(o.geometry); M3.keep.add(m); if (m.map) M3.keep.add(m.map); o.onBeforeRender = dqRender;
+        M3.keep.add(m); if (m.map) M3.keep.add(m.map); if (m.normalMap) M3.keep.add(m.normalMap);
+        });
       });
       const bones = {}; sm.skeleton.bones.forEach((b) => { b.matrixWorldAutoUpdate = false; bones[b.name] = b; });
       j3s = { root, sm, bones, M: M3 };
@@ -908,6 +911,8 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
         const one = def.hold === 'db1' || def.hold === 'kb1';
         P.real = [0, 1].map((i) => (P.flat[i] ? 'flat' : one && i === 1 && def.freeHand ? def.freeHand : P.grip === 'open' || (one && i === 1) ? 'open' : 'fist'));
         P.hand.forEach((o) => { o.visible = false; });
+      } else if (M3.skinTone != null) { // v4.8: no fingers in the file: the app's own gripping hands, in the figure's skin tone
+        P.hand.forEach((h) => h.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.color) o.material.color.set(M3.skinTone); } }));
       }
     } else if (j3) { // the real model: a skinned copy for this scene, clean (no glow)
       const root = J3.SU.clone(J3.scene); scene.add(root); root.updateMatrixWorld(true);
@@ -1110,6 +1115,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
   function pose(s, k) {
     const { def, P, props } = s;
     const { J, F, heel } = solve3(def, typeof k === 'object' ? k : poseAt(def, k));
+    s.headAt = J.head; s.headTo = F.head; // where the zoom dial closes in
     const tdir = nrm(sub(J.sho, J.hip));
     place(P.torso, J.hip, J.sho, F.torso, 1);
     blob(P.pelvis, add(J.hip, tdir, 2), J.hip, J.sho, F.torso);
@@ -1297,6 +1303,37 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
     cam.lookAt(target);
   }
 
+  // v4.8: the How-to zoom dial. zoom 0 = the whole exercise, 1 = a close-up that stays on the face
+  const FACE_H = 39;
+  function zoomCam(cam, s, aspect, yaw, zoom) {
+    frameCam(cam, s.view, aspect, s.def.cam, yaw);
+    if (zoom <= 0.001 || !s.headAt) return;
+    const [x, y, w, h] = s.view, half = ((cam.fov / 2) * Math.PI) / 180, up = new T.Vector3(0, 1, 0);
+    const wide = new T.Vector3(x + w / 2, -(y + h / 2), 0), at = W3(s.headAt), f = s.headTo;
+    const d0 = (Math.max(h, w / aspect) / 2) / Math.tan(half) * 1.06, d1 = (Math.max(FACE_H, FACE_H / aspect) / 2) / Math.tan(half);
+    const face = new T.Vector3(f.x, Math.min(0.6, Math.max(0.05, -f.y)), 0.5).normalize(); // in front of the face, a little to the side, never from under the floor
+    const dir = new T.Vector3(...(s.def.cam || [0.5, 0.16, 0.85])).normalize().lerp(face, zoom).normalize();
+    if (yaw) dir.applyAxisAngle(up, yaw);
+    const near = d1 / d0, dist = d0 * Math.pow(near, zoom), pan = (1 - dist / d0) / (1 - near); // move over to the face as fast as it closes in
+    cam.position.copy(wide.lerp(at, pan)).addScaledVector(dir, dist); cam.lookAt(wide);
+  }
+  // the dial itself: a slim upright track on the right edge; drag, tap or use the arrow keys
+  function zoomDial(el, z) {
+    const d = document.createElement('div'); d.className = 'zoomdial'; d.tabIndex = 0;
+    d.setAttribute('role', 'slider'); d.setAttribute('aria-label', 'Zoom'); d.setAttribute('aria-orientation', 'vertical'); d.setAttribute('aria-valuemin', 0); d.setAttribute('aria-valuemax', 100);
+    d.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M10.5 8v5M8 10.5h5"/></svg><div class="zd-track"><i></i><b></b></div>';
+    const track = d.querySelector('.zd-track'), fill = d.querySelector('i'), knob = d.querySelector('b');
+    const show = () => { const p = Math.round(z.to * 100); fill.style.height = p + '%'; knob.style.bottom = p + '%'; knob.textContent = p; d.setAttribute('aria-valuenow', p); d.setAttribute('aria-valuetext', p + '%'); };
+    const set = (v) => { z.to = Math.min(1, Math.max(0, v)); show(); };
+    const from = (e) => { const r = track.getBoundingClientRect(); set((r.bottom - e.clientY) / r.height); };
+    let id = null; const end = (e) => { if (e.pointerId === id) { id = null; d.classList.remove('on'); } };
+    d.addEventListener('pointerdown', (e) => { e.stopPropagation(); id = e.pointerId; d.classList.add('on'); try { d.setPointerCapture(id); } catch (er) {} from(e); });
+    d.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; e.stopPropagation(); from(e); });
+    d.addEventListener('pointerup', end); d.addEventListener('pointercancel', end);
+    d.addEventListener('keydown', (e) => { const k = { ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1 }[e.key]; if (k) { e.preventDefault(); set(z.to + k); } });
+    show(); el.appendChild(d);
+  }
+
   function dispose(id) {
     const k = scenes[id] ? id : figStyle() + '|' + id;
     const sc = scenes[k];
@@ -1334,9 +1371,10 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       el.appendChild(h.r.domElement);
       const t0 = performance.now();
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      // Swipe left/right to spin the camera 360° around the figure (How-to only). No zoom, no tilt.
-      const spin = { yaw: 0, v: 0, drag: null };
+      // Swipe left/right to spin the camera 360° around the figure (How-to only). The dial on the right zooms in to the face.
+      const spin = { yaw: 0, v: 0, drag: null }, zoom = { at: 0, to: 0 };
       if (el.dataset.orbit != null) {
+        zoomDial(el, zoom);
         el.addEventListener('pointerdown', (e) => { spin.drag = { x: e.clientX, id: e.pointerId, t: performance.now() }; spin.v = 0; try { el.setPointerCapture(e.pointerId); } catch (er) {} });
         el.addEventListener('pointermove', (e) => {
           if (!spin.drag || e.pointerId !== spin.drag.id) return;
@@ -1354,9 +1392,10 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
         if (h.r.domElement.width !== Math.round(w * h.r.getPixelRatio()) || h.r.domElement.height !== Math.round(hh * h.r.getPixelRatio())) h.r.setSize(w, hh, false);
         h.cam.aspect = w / hh; h.cam.updateProjectionMatrix();
         if (!spin.drag && Math.abs(spin.v) > 0.0004) { spin.yaw += spin.v; spin.v *= 0.94; }
-        frameCam(h.cam, s.view, w / hh, s.def.cam, spin.yaw);
         const clip = clipOf(s.def), ph = ((now - t0) / (clip ? clip.period : s.def.period || 2600)) % 1;
         pose(s, still ? 1 : polishOn() ? poseLive(s.def, ph, now) : clip ? ph : F.ease(ph));
+        zoom.at = still || Math.abs(zoom.to - zoom.at) < 0.001 ? zoom.to : zoom.at + (zoom.to - zoom.at) * 0.18;
+        zoomCam(h.cam, s, w / hh, spin.yaw, zoom.at);
         h.r.render(s.scene, h.cam);
         requestAnimationFrame(loop);
       };

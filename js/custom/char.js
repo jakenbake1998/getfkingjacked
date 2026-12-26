@@ -1,7 +1,7 @@
 // "Make your own" character: the saved settings (localStorage), and one ready-to-pose copy of the body for the exercise figures.
 // Only the chosen body and the chosen hair download. A saved face comes from IndexedDB and needs no face tracker.
 import { loadBody, applyDials, applyShape, shapeFor, FAT, LOOK, makeHair, makeBuzz } from './body.js';
-import { fitFace, loadFace, photoTexture } from './face.js';
+import { fitFace, loadFace, photoTexture, loadModel, deleteModel } from './face.js';
 
 export const KEY = 'gfj.char';
 const at = (p) => new URL('../../models/custom/' + p, import.meta.url).href;
@@ -35,6 +35,7 @@ export const freeSlot = () => getSlots().findIndex((x) => !x);
 // save into a slot (default: the character's own slot) and make it the one in use
 export function setCfg(c, slot) {
   const a = getSlots(); if (slot == null) slot = c.slot != null ? c.slot : Math.max(0, a.findIndex((x) => !x));
+  if (a[slot] && a[slot].kind === 'file' && c.kind !== 'file') deleteModel(slot); // a built character replaces an uploaded one
   c.slot = slot; c.n = seq(); a[slot] = c;
   localStorage.setItem(SLOTS, JSON.stringify(a)); localStorage.setItem(KEY, JSON.stringify(c)); return c;
 }
@@ -55,6 +56,10 @@ const loadG = (GLTFLoader, url) => new Promise((res, rej) => new GLTFLoader().lo
 // One copy of the saved character, dressed, shaped, with hair and face: { scene, mesh, hair, height }.
 export async function loadChar(T, GLTFLoader, cfg) {
   cfg = cfg || getCfg() || defaults();
+  if (cfg.kind === 'file') { // v4.8: an uploaded 3D figure
+    const blob = await loadModel(cfg.slot || 0); if (!blob) throw new Error('uploaded figure missing');
+    const M = await import('./model.js'); return Object.assign(await M.readModel(T, GLTFLoader, blob), { cfg });
+  }
   const hu = hairUrl(cfg.style, cfg.sex);
   const [body, hg, rec] = await Promise.all([loadBody(T, GLTFLoader, bodyUrl(cfg.sex), cfg.sex), hu ? loadG(GLTFLoader, hu) : null, cfg.face ? loadFace(cfg.slot || 0) : null]);
   for (const k of ['skin', 'hair', 'eye']) { body.look[k] = cfg[k]; body.setColor(k, cfg[k]); }

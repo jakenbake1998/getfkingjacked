@@ -824,7 +824,7 @@
   // ---------- import / export ----------
   function exportJSON() {
     // v4.7: saved characters ride along (body, hair, colours; face photos stay on the phone)
-    const o = Object.assign({}, S); try { const c = JSON.parse(localStorage.getItem('gfj.chars') || 'null'); if (Array.isArray(c) && c.some(Boolean)) o.characters = c; } catch (e) {}
+    const o = Object.assign({}, S); try { const c = JSON.parse(localStorage.getItem('gfj.chars') || 'null'); const k = Array.isArray(c) ? c.map((x) => (x && x.kind !== 'file' ? x : null)) : []; if (k.some(Boolean)) o.characters = k; /* uploaded 3D files are too big for a backup */ } catch (e) {}
     return JSON.stringify(o, null, 1);
   }
   function importJSON(txt) {

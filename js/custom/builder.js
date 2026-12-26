@@ -87,7 +87,7 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
   // which character: an existing slot, a new one (first free slot, or ask which to replace on Save), or the one in use
   const saved = slot != null ? getSlots()[slot] : fresh ? null : getCfg();
   let target = slot != null ? slot : fresh ? freeSlot() : (saved && saved.slot != null ? saved.slot : Math.max(0, freeSlot()));
-  const S = { cfg: Object.assign({}, saved || defaults('male')), body: null, view: 'body', yaw: 0.5, spin: 0.35, drag: null, h: 1.73,
+  const S = { cfg: saved && saved.kind !== 'file' ? Object.assign({}, saved) : defaults('male'), body: null, view: 'body', yaw: 0.5, spin: 0.35, drag: null, h: 1.73,
     face: undefined /* undefined = the saved one (not read yet), null = none, else a record */, faceTex: null, faceUrl: null, sides: [null, null], sideUrls: [], front: null, busy: false };
   const root = document.createElement('div'); root.className = 'cb'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Make your own character');
   root.innerHTML = `<div class="cb-in">
@@ -206,11 +206,11 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
     const cell = (k, label, img, state, note, off) => `<label class="cb-shot ${img ? 'has' : ''} ${state || ''} ${off ? 'off' : ''}"><span class="pic">${img ? `<img src="${img}" alt="">` : CAM}${state === 'ok' ? '<span class="tag">✓</span>' : state === 'bad' ? '<span class="tag">!</span>' : ''}</span><b>${label}</b><small>${note}</small><input type="file" accept="image/*" data-f="${k}"></label>`;
     const sideCell = (i, label) => {
       const img = S.sideUrls[i] || sideTh[i], ok = sideOk[i];
-      return cell('side' + i, label, img, img ? (ok ? 'ok' : ok === false ? 'bad' : '') : '', img ? (ok ? 'Used for nose and chin' : ok === false ? 'No face found. Tap to retake.' : 'Reading…') : 'Optional. Turn your head ' + (i ? 'right' : 'left'), !fr || busy);
+      return cell('side' + i, label, img, img ? (ok ? 'ok' : ok === false ? 'bad' : '') : '', img ? (ok ? 'Used for this side' : ok === false ? 'No face found. Tap to retake.' : 'Reading…') : 'Optional. Turn your head ' + (i ? 'right' : 'left'), !fr || busy);
     };
     box.innerHTML = cell('front', 'Front', S.faceUrl, fr ? 'ok' : '', fr ? 'Your face. Tap to retake.' : 'Look straight at the camera', busy) + sideCell(0, 'Right side') + sideCell(1, 'Left side');
     $('#cb-faceHint').textContent = !fr ? 'Start with a clear front photo in good light. Your photos stay on this phone.'
-      : 'Side photos are optional. They fine-tune the shape of your nose and chin a little; your look comes from the front photo.';
+      : 'Side photos are optional. They put your real cheeks, temples and jaw on the sides of the face.';
     $('#cb-faceTxt').textContent = fr ? 'Skin and hair colours marked with a camera came from your front photo.' : '';
     $('#cb-faceDel').hidden = !fr;
   }
