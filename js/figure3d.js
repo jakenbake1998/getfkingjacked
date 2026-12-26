@@ -19,8 +19,8 @@
   let T = null, loading = null, failed = false;
   const thumbs = {};
   try { localStorage.removeItem('gfj.figthumbs.v8'); localStorage.removeItem('gfj.figthumbs.v9'); Object.assign(thumbs, JSON.parse(localStorage.getItem('gfj.figthumbs.v10') || '{}')); } catch (e) {} // v10: v4.5 changed many poses and the 3D skin, so old saved pictures are redrawn
-  // v4.7.2: exercises whose motion changed get their saved list pictures redrawn once
-  try { if (localStorage.getItem('gfj.thumbfix') !== '4.7.2') { const redo = ['bicycle_crunch']; Object.keys(thumbs).forEach((k) => { if (redo.includes(k.split('|').pop())) delete thumbs[k]; }); localStorage.setItem('gfj.figthumbs.v10', JSON.stringify(thumbs)); localStorage.setItem('gfj.thumbfix', '4.7.2'); } } catch (e) {}
+  // v4.7.2: exercises whose motion changed get their saved list pictures redrawn once; v4.7.4: and all of the make-your-own character's (new face, hair and dials)
+  try { if (localStorage.getItem('gfj.thumbfix') !== '4.7.4') { const redo = ['bicycle_crunch']; Object.keys(thumbs).forEach((k) => { if (redo.includes(k.split('|').pop()) || k.includes('custom')) delete thumbs[k]; }); localStorage.setItem('gfj.figthumbs.v10', JSON.stringify(thumbs)); localStorage.setItem('gfj.thumbfix', '4.7.4'); } } catch (e) {}
 
   // The real 3D Jake (models/jake_v3.glb, rigged), loaded only when that figure style is on. J3 = false if it failed.
   let J3 = null, j3loading = null;

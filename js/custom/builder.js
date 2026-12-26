@@ -172,7 +172,7 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
     $('.cb-load').style.display = 'none';
     pivot.clear(); pivot.add(b.root); S.body = b;
     looks();
-    if (b.look.style !== S.cfg.style || (!b.mesh.userData.hairObj && hairUrl(S.cfg.style, sex))) await pickHair(b, S.cfg.style);
+    if (b.look.style !== S.cfg.style || S.cfg.style === 'buzz' || (!b.mesh.userData.hairObj && hairUrl(S.cfg.style, sex))) await pickHair(b, S.cfg.style);
     S.h = new THREE.Box3().setFromObject(b.mesh).max.y;
     frame(); dials(); swatches();
   }
@@ -208,7 +208,7 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
       const img = S.sideUrls[i] || sideTh[i], ok = sideOk[i];
       return cell('side' + i, label, img, img ? (ok ? 'ok' : ok === false ? 'bad' : '') : '', img ? (ok ? 'Used for nose and chin' : ok === false ? 'No face found. Tap to retake.' : 'Reading…') : 'Optional. Turn your head ' + (i ? 'right' : 'left'), !fr || busy);
     };
-    box.innerHTML = cell('front', 'Front', S.faceUrl, fr ? 'ok' : '', fr ? 'Your face. Tap to retake.' : 'Look straight at the camera', busy) + sideCell(0, 'Left side') + sideCell(1, 'Right side');
+    box.innerHTML = cell('front', 'Front', S.faceUrl, fr ? 'ok' : '', fr ? 'Your face. Tap to retake.' : 'Look straight at the camera', busy) + sideCell(0, 'Right side') + sideCell(1, 'Left side');
     $('#cb-faceHint').textContent = !fr ? 'Start with a clear front photo in good light. Your photos stay on this phone.'
       : 'Side photos are optional. They fine-tune the shape of your nose and chin a little; your look comes from the front photo.';
     $('#cb-faceTxt').textContent = fr ? 'Skin and hair colours marked with a camera came from your front photo.' : '';
@@ -217,10 +217,10 @@ export function open({ onSave, onClose, slot, fresh } = {}) {
   async function setFace(rec) {
     if (S.faceUrl) URL.revokeObjectURL(S.faceUrl);
     if (S.faceTex) S.faceTex.dispose();
-    S.face = rec; S.faceTex = rec ? await photoTexture(THREE, rec.blob) : null; S.faceUrl = rec ? URL.createObjectURL(rec.blob) : null;
+    S.face = rec; S.faceTex = rec ? await photoTexture(THREE, rec) : null; S.faceUrl = rec ? URL.createObjectURL(rec.blob) : null;
 
     Object.values(bodies).forEach((p) => p.then((b) => { b.faceRec = undefined; }));
-    if (S.body) { await faceOn(S.body); }
+    if (S.body) { await faceOn(S.body); if (S.cfg.style === 'buzz') await pickHair(S.body, 'buzz'); } // the buzz cut grows from the reshaped head
   }
   async function photos(side) {
     S.busy = true; $('.cb-save').disabled = true; shots();

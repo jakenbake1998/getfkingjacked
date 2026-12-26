@@ -93,6 +93,15 @@ function cholSolve(K, rhs) {
 // front: a canvas; sides: canvases (optional). Returns the record that gets saved: a cropped face picture (JPEG blob, ~512 px),
 // its landmarks in that picture's pixels (x right, y down, z toward the camera, same scale), and skin/hair colours from the photo.
 const thumbOf = (c) => { const t = document.createElement('canvas'), k = 120 / Math.max(c.width, c.height); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/jpeg', 0.75); };
+// Indoor light turns a photo's skin pink, orange or green. Keep how light or dark it is, and move its hue most of the way to real skin's.
+const SKIN_HUE = [[79, 0.58, 0.37], [125, 0.59, 0.37], [168, 0.64, 0.43], [201, 0.7, 0.52], [224, 0.77, 0.61], [243, 0.85, 0.74]];
+function naturalSkin(c) {
+  let i = 1; while (i < SKIN_HUE.length - 1 && c[0] > SKIN_HUE[i][0]) i++;
+  const a = SKIN_HUE[i - 1], b = SKIN_HUE[i], t = Math.min(1, Math.max(0, (c[0] - a[0]) / (b[0] - a[0]))), l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  const g = [1, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], w = g.map((v, k) => c[k] / c[0] + (v - c[k] / c[0]) * 0.4), k2 = l / (0.3 * w[0] + 0.59 * w[1] + 0.11 * w[2]);
+  const up = Math.min(1.14, 250 / (Math.max(...w) * k2)); // photos taken indoors come out a little dark in the app's own light
+  return w.map((v) => Math.min(255, v * k2 * up));
+}
 export async function readPhotos(T, front, sides = []) {
   const detect = await tracker();
   const L = detect(front);
@@ -117,10 +126,16 @@ export async function readPhotos(T, front, sides = []) {
   const lum = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
   const band = (list, lo, hi) => { const s = list.slice().sort((a, b) => lum(a) - lum(b)), part = s.slice(Math.floor(s.length * lo), Math.ceil(s.length * hi)); return [0, 1, 2].map((k) => part.reduce((t, c) => t + c[k], 0) / Math.max(1, part.length)); };
   const NOSE = L2(4), RING = OVAL.map(L2).filter(([, y]) => y > L2(105)[1]).map(([x, y]) => [x + (NOSE[0] - x) * 0.14, y + (NOSE[1] - y) * 0.14]);
-  const skinRGB = band(pix([...RING, ...[151, 108, 337, 69, 299].map(L2)], Math.max(1, Math.round(faceW * 0.02))), 0.4, 0.95);
-  const top = L2(10), hairPts = []; for (let k = -2; k <= 2; k++) hairPts.push([top[0] + k * faceW * 0.12, top[1] - faceH * 0.2]);
-  const hp = hairPts.filter(([, y]) => y > 4);
-  const hairRGB = hp.length ? band(pix(hp, Math.max(1, Math.round(faceW * 0.04))), 0.05, 0.5) : [40, 28, 20];
+  const skinRGB = band(pix([...RING, ...[151, 108, 337, 69, 299].map(L2)], Math.max(1, Math.round(faceW * 0.02))), 0.55, 0.97);
+  // hair: above the forehead and just outside the temples (thin or receding hair only shows there), leaving out anything skin-coloured
+  const top = L2(10), up = [L2(10)[0] - L2(152)[0], L2(10)[1] - L2(152)[1]].map((v) => v / Math.hypot(L2(10)[0] - L2(152)[0], L2(10)[1] - L2(152)[1])), hairPts = [];
+  for (let k = -2; k <= 2; k++) hairPts.push([top[0] + k * faceW * 0.12 + up[0] * faceH * 0.2, top[1] + up[1] * faceH * 0.2]);
+  for (const i of [21, 251, 162, 389]) { const [x, y] = L2(i), o = Math.sign(x - top[0]) * faceW * 0.07; hairPts.push([x + o, y + up[1] * faceH * 0.03]); }
+  const r0 = Math.max(1, Math.round(faceW * 0.03)), hs = pix(hairPts.filter(([x, y]) => y > r0 && x > r0 && x < PW - r0), r0);
+  const chroma = (c) => { const t = c[0] + c[1] + c[2] + 1; return [c[0] / t, c[1] / t]; }, sc0 = chroma(skinRGB);
+  const hh = hs.filter((c) => { const q = chroma(c); return Math.hypot(q[0] - sc0[0], q[1] - sc0[1]) > 0.035 || lum(c) < lum(skinRGB) * 0.45; });
+  const hairRGB = hh.length > hs.length * 0.12 ? band(hh, 0.25, 0.75) : hs.length ? band(hs, 0.05, 0.5) : [40, 28, 20];
+  const skinFix = naturalSkin(skinRGB);
   const hex = (c) => (Math.round(c[0]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[2]);
   // crop: the face with a margin, at most 512 px
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; P3.forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
@@ -131,7 +146,7 @@ export async function readPhotos(T, front, sides = []) {
   const blob = await new Promise((res) => cc.toBlob(res, 'image/jpeg', 0.9));
   const lm = new Float32Array(N * 3); P3.forEach(([x, y, z], i) => { lm[3 * i] = (x - x0) * s; lm[3 * i + 1] = (y - y0) * s; lm[3 * i + 2] = z * s; });
   const sideBlobs = await Promise.all(sides.map((c) => { if (!c) return null; const k = Math.min(1, 900 / Math.max(c.width, c.height)), t = document.createElement('canvas'); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return new Promise((res) => t.toBlob(res, 'image/jpeg', 0.85)); }));
-  return { v: 1, w: cw, h: ch, lm, blob, skin: hex(skinRGB), hair: hex(hairRGB), sides: used, sideOk, sideThumbs: sides.map((c) => (c ? thumbOf(c) : null)), sideBlobs };
+  return { v: 1, w: cw, h: ch, lm, blob, skin: hex(skinFix), hair: hex(hairRGB), sides: used, sideOk, sideThumbs: sides.map((c) => (c ? thumbOf(c) : null)), sideBlobs };
 }
 
 // ---------------------------------------------------------------- the body's own head landmarks (made once, ahead of time)
@@ -176,30 +191,34 @@ export function fitFace(T, mesh, head, rec, tex) {
   else { geo.attributes.fuv.array.fill(0); geo.attributes.fuv.needsUpdate = true; }
   const mat = mesh.material;
   if (!mat.userData.faceU) { // wrap the body's shader once: mix the photo over the skin where fuv.z says
-    const U = (mat.userData.faceU = { facePhoto: { value: null }, faceOn: { value: 0 } }), orig = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+    const U = (mat.userData.faceU = { facePhoto: { value: null }, faceOn: { value: 0 }, faceSkin: { value: new T.Color(1, 1, 1) } }), orig = mat.onBeforeCompile, key = mat.customProgramCacheKey;
     mat.onBeforeCompile = (sh, r) => {
       orig.call(mat, sh, r); Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 fuv; varying vec3 vFuv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFuv = fuv;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D facePhoto; uniform float faceOn; varying vec3 vFuv;')
-        .replace('diffuseColor.rgb = paint(vec4(vColor), vRest);', 'diffuseColor.rgb = paint(vec4(vColor), vRest);\n  if (faceOn > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(facePhoto, vFuv.xy).rgb, clamp(vFuv.z, 0.0, 1.0));');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D facePhoto; uniform float faceOn; uniform vec3 faceSkin; varying vec3 vFuv;')
+        .replace('diffuseColor.rgb = paint(vec4(vColor), vRest);', 'diffuseColor.rgb = paint(vec4(vColor), vRest);\n  if (faceOn > 0.5 && vFuv.z > 0.001) { vec4 fp = texture2D(facePhoto, vFuv.xy); diffuseColor.rgb = mix(diffuseColor.rgb, fp.rgb * c_skin / faceSkin, clamp(vFuv.z, 0.0, 1.0) * fp.a); }');
     };
-    mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '-face1';
+    mat.customProgramCacheKey = () => (key ? key.call(mat) : '') + '-face2';
     mat.needsUpdate = true;
   }
+  mesh.userData.photoFace = !!rec;
   mat.userData.faceU.faceOn.value = rec ? 1 : 0; mat.userData.faceU.facePhoto.value = tex || null;
   if (!rec) { geo.computeBoundingSphere(); return; }
+  mat.userData.faceU.faceSkin.value.set(rec.skin);
   const kind = marker(mesh), J = joints(T, mesh), base = ud.base, out = pos.array;
   const S = head.S, M = head.M, PW = rec.w, PHh = rec.h, lm = rec.lm;
   const Pp = []; for (let i = 0; i < N; i++) Pp.push([lm[3 * i], -lm[3 * i + 1], -lm[3 * i + 2]]);
   const Sim = similarity(T, Pp, M), Pa = Pp.map((p) => new T.Vector3(...p).applyMatrix4(Sim).toArray());
   const DZ = 0.6, C = [], D = [];
+  const near = (q) => { let b = -1, bd = 1e9; for (let i = 0; i < n; i++) { if (kind[i] !== 1 || base[3 * i + 2] < J.Head.z + 0.01) continue; const e = (base[3 * i] - q[0]) ** 2 + (base[3 * i + 1] - q[1]) ** 2 + 0.3 * (base[3 * i + 2] - q[2]) ** 2; if (e < bd) { bd = e; b = i; } } return [base[3 * b], base[3 * b + 1], base[3 * b + 2]]; };
+  for (const i of OVAL) if (!S[i]) { const q = near(M[i]); C.push(q); D.push([Pa[i][0] - q[0], Pa[i][1] - q[1], 0]); } // jaw corners and cheeks that fell just off this head's edge: pull its edge out to them
   for (let i = 0; i < N; i++) if (S[i]) { C.push(S[i]); D.push([Pa[i][0] - M[i][0], Pa[i][1] - M[i][1], (Pa[i][2] - M[i][2]) * DZ]); }
   const sig = 0.018, lam = 0.02, m = C.length, K = new Float64Array(m * m), ker = (d2) => Math.exp(-d2 / (2 * sig * sig));
   for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) { const d2 = (C[i][0] - C[j][0]) ** 2 + (C[i][1] - C[j][1]) ** 2 + (C[i][2] - C[j][2]) ** 2; K[i * m + j] = ker(d2) + (i === j ? lam : 0); }
   const Wt = cholSolve(K, [0, 1, 2].map((k) => D.map((d) => d[k])));
   const warpAt = (x, y, z) => { const o = [0, 0, 0]; for (let i = 0; i < m; i++) { const d2 = (x - C[i][0]) ** 2 + (y - C[i][1]) ** 2 + (z - C[i][2]) ** 2; if (d2 > 25 * sig * sig) continue; const k = ker(d2); o[0] += Wt[0][i] * k; o[1] += Wt[1][i] * k; o[2] += Wt[2][i] * k; } return o; };
   const earZ = J.Head.z, chinY = S[152][1], browY = Math.max(...BROWS.map((i) => S[i][1]));
-  const allow = (x, y, z) => sstep(earZ, earZ + 0.045, z) * sstep(chinY - 0.05, chinY - 0.005, y) * (1 - sstep(browY + 0.02, browY + 0.07, y)) * (1 - sstep(0.07, 0.095, Math.abs(x)));
+  const allow = (x, y, z) => sstep(earZ - 0.012, earZ + 0.03, z) * sstep(chinY - 0.05, chinY - 0.005, y) * (1 - sstep(browY + 0.02, browY + 0.07, y)) * (1 - sstep(0.074, 0.1, Math.abs(x)));
   const isHead = (i) => (kind[i] === 1 || kind[i] >= 2) && base[3 * i + 1] > J.neck.y - 0.02;
   const eyeC = { L: [0, 0, 0, 0], R: [0, 0, 0, 0] };
   for (let i = 0; i < n; i++) if (kind[i] >= 2) { const e = base[3 * i] > 0 ? eyeC.L : eyeC.R; e[0] += base[3 * i]; e[1] += base[3 * i + 1]; e[2] += base[3 * i + 2]; e[3]++; }
@@ -228,20 +247,51 @@ export function fitFace(T, mesh, head, rec, tex) {
       if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
       const dx = xj - xi, dy = yj - yi, t = Math.max(0, Math.min(1, ((x - xi) * dx + (y - yi) * dy) / (dx * dx + dy * dy))); best = Math.min(best, Math.hypot(xi + dx * t - x, yi + dy * t - y)); }
     return inside ? best : -best; };
-  const browTop = Math.max(...BROWS.map((i) => Pa[i][1])), F = geo.attributes.fuv.array, v = new T.Vector3(), nv = new T.Vector3();
+  // the rims of the lids and lips point every which way: always photo there, or they show as pale outlines
+  const box = (ids, gx, gy) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; ids.forEach((i) => { x0 = Math.min(x0, Pa[i][0]); x1 = Math.max(x1, Pa[i][0]); y0 = Math.min(y0, Pa[i][1]); y1 = Math.max(y1, Pa[i][1]); });
+    return [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 + gx, (y1 - y0) / 2 + gy]; };
+  const full = [box([33, 133, 159, 145], 0.006, 0.006), box([263, 362, 386, 374], 0.006, 0.006), box([61, 291, 0, 17], 0.006, 0.006)];
+  const F = geo.attributes.fuv.array, v = new T.Vector3(), nv = new T.Vector3();
   for (let i = 0; i < n; i++) {
     if (!isHead(i)) continue;
     v.fromBufferAttribute(pos, i); nv.fromBufferAttribute(nrm, i);
-    const p = v.clone().applyMatrix4(Inv), facing = sstep(0.3, 0.65, nv.dot(photoDir));
-    const w = kind[i] >= 2 ? facing : sstep(0.004, 0.02, sd(v.x, v.y)) * (1 - sstep(browTop + 0.004, browTop + 0.016, v.y)) * facing;
+    if (v.z < earZ) continue;
+    const p = v.clone().applyMatrix4(Inv), inFull = full.some(([cx, cy, rx, ry]) => ((v.x - cx) / rx) ** 2 + ((v.y - cy) / ry) ** 2 < 1);
+    const w = kind[i] >= 2 ? 0.45 : inFull ? 1 : sstep(0.003, 0.02, sd(v.x, v.y)) * sstep(0.1, 0.45, nv.dot(photoDir));
     F[3 * i] = p.x / PW; F[3 * i + 1] = -p.y / PHh; F[3 * i + 2] = w;
   }
   geo.attributes.fuv.needsUpdate = true;
 }
 
-export async function photoTexture(T, blob) {
-  const bmp = await createImageBitmap(blob);
-  const t = new T.Texture(bmp); t.colorSpace = T.SRGBColorSpace; t.flipY = false; t.needsUpdate = true;
+// The face picture as a texture. The photo's own light and shadow are evened out first (the app lights the figure itself, so they
+// would count twice), which also makes its edges meet the body's skin. Alpha fades out hair or a hat hanging over the forehead.
+export async function photoTexture(T, rec) {
+  const bmp = await createImageBitmap(rec.blob), W = bmp.width, H = bmp.height, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0); bmp.close && bmp.close();
+  const im = x.getImageData(0, 0, W, H), d = im.data, lin = new Float32Array(256); for (let i = 0; i < 256; i++) { const v = i / 255; lin[i] = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }
+  const L = (i) => [rec.lm[3 * i], rec.lm[3 * i + 1]], fw = Math.abs(L(454)[0] - L(234)[0]);
+  // face outline, minus eyes, brows, mouth and nostrils: the plain skin whose brightness we follow
+  const mk = document.createElement('canvas'); mk.width = W; mk.height = H; const m = mk.getContext('2d', { willReadFrequently: true });
+  m.fillStyle = '#fff'; m.beginPath(); OVAL.forEach((i, k) => m[k ? 'lineTo' : 'moveTo'](...L(i))); m.fill(); m.fillStyle = '#000';
+  const hole = (ids, gx, gy) => { const X = ids.map((i) => L(i)[0]), Y = ids.map((i) => L(i)[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y); m.beginPath(); m.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 + gx * fw, (y1 - y0) / 2 + gy * fw, 0, 0, 7); m.fill(); };
+  hole([33, 133, 159, 145], 0.02, 0.03); hole([263, 362, 386, 374], 0.02, 0.03); hole([61, 291, 0, 17], 0.01, 0.01); hole(BROWS.slice(0, 5), 0.01, 0.01); hole(BROWS.slice(5), 0.01, 0.01); hole([98, 327, 2], 0.01, 0.02);
+  const mask = m.getImageData(0, 0, W, H).data;
+  // typical skin in this photo
+  const ls = []; for (let i = 0; i < d.length; i += 4 * 7) if (mask[i] > 128) ls.push(i); ls.sort((a, b) => d[a] + d[a + 1] + d[a + 2] - d[b] - d[b + 1] - d[b + 2]);
+  const mid = ls.slice(ls.length * 0.35 | 0, (ls.length * 0.75 | 0) + 1), avg = [0, 1, 2].map((k) => mid.reduce((t, i) => t + lin[d[i + k]], 0) / (mid.length || 1)), as = avg[0] + avg[1] + avg[2] || 1;
+  const like = (i) => { const r = lin[d[i]], g = lin[d[i + 1]], b = lin[d[i + 2]], t = r + g + b + 1e-4, dc = Math.hypot(r / t - avg[0] / as, g / t - avg[1] / as, b / t - avg[2] / as); return (1 - sstep(0.09, 0.2, dc)) * sstep(0.12, 0.3, t / as); };
+  // low-resolution, blurred skin brightness (box blur three times is close to a round one)
+  const G = 48, gw = G, gh = Math.max(8, Math.round((G * H) / W)), A = [0, 1, 2, 3, 4, 5].map(() => new Float32Array(gw * gh));
+  for (let y = 0; y < H; y += 2) for (let xx = 0; xx < W; xx += 2) { const i = 4 * (y * W + xx), g = Math.min(gh - 1, (y * gh / H) | 0) * gw + ((xx * gw / W) | 0), lk = like(i);
+    A[4][g] += lk; A[5][g]++; if (mask[i] > 128) { const w = lk + 1e-4; for (let k = 0; k < 3; k++) A[k][g] += w * lin[d[i + k]]; A[3][g] += w; } }
+  const blur = (a, r) => { for (let pass = 0; pass < 3; pass++) { for (const [n1, n2, s1, s2] of [[gh, gw, gw, 1], [gw, gh, 1, gw]]) { const t = new Float32Array(n2); for (let u = 0; u < n1; u++) { for (let q = 0; q < n2; q++) { let s = 0, n = 0; for (let e = -r; e <= r; e++) if (q + e >= 0 && q + e < n2) { s += a[u * s1 + (q + e) * s2]; n++; } t[q] = s / n; } for (let q = 0; q < n2; q++) a[u * s1 + q * s2] = t[q]; } } } };
+  for (let k = 0; k < 4; k++) blur(A[k], Math.max(1, Math.round((fw / W) * gw * 0.05))); blur(A[4], 1); blur(A[5], 1);
+  const samp = (a, u, v) => { u = Math.min(gw - 1.001, Math.max(0, u - 0.5)); v = Math.min(gh - 1.001, Math.max(0, v - 0.5)); const i = u | 0, j = v | 0, f = u - i, g = v - j, o = j * gw + i; return (a[o] * (1 - f) + a[o + 1] * f) * (1 - g) + (a[o + gw] * (1 - f) + a[o + gw + 1] * f) * g; };
+  const sk = new T.Color(rec.skin), target = [sk.r, sk.g, sk.b], browY = Math.min(...BROWS.map((i) => L(i)[1])), out = new Uint8Array(W * H * 4), K = 0.8, enc = (v) => { v = Math.min(1, v); return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); };
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) { const i = 4 * (y * W + xx), u = (xx * gw) / W, v = (y * gh) / H, ws = samp(A[3], u, v) + 1e-6;
+    for (let k = 0; k < 3; k++) { const lo = samp(A[k], u, v) / ws, g = (target[k] / avg[k]) * Math.min(2.4, Math.max(0.5, (avg[k] / Math.max(lo, 1e-3)) ** K)); out[i + k] = enc(lin[d[i + k]] * g); }
+    const up = sstep(0, fw * 0.08, browY - y), lk = samp(A[4], u, v) / (samp(A[5], u, v) + 1e-6); out[i + 3] = 255 * (1 - up * (1 - sstep(0.3, 0.7, lk))); }
+  const t = new T.DataTexture(out, W, H, T.RGBAFormat); t.colorSpace = T.SRGBColorSpace; t.flipY = false; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 }
 

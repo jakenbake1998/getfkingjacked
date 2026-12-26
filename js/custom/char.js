@@ -1,6 +1,6 @@
 // "Make your own" character: the saved settings (localStorage), and one ready-to-pose copy of the body for the exercise figures.
 // Only the chosen body and the chosen hair download. A saved face comes from IndexedDB and needs no face tracker.
-import { loadBody, applyDials, applyShape, shapeFor, FAT, LOOK, makeHair } from './body.js';
+import { loadBody, applyDials, applyShape, shapeFor, FAT, LOOK, makeHair, makeBuzz } from './body.js';
 import { fitFace, loadFace, photoTexture } from './face.js';
 
 export const KEY = 'gfj.char';
@@ -60,11 +60,12 @@ export async function loadChar(T, GLTFLoader, cfg) {
   for (const k of ['skin', 'hair', 'eye']) { body.look[k] = cfg[k]; body.setColor(k, cfg[k]); }
   body.setColor('style', cfg.style);
   const mesh = body.mesh, root = body.root;
+  if (rec) { try { fitFace(T, mesh, await getHead(cfg.sex), rec, await photoTexture(T, rec)); } catch (e) { console.warn('face', e); } }
   let hair = null;
+  if (cfg.style === 'buzz') { hair = makeBuzz(T, mesh, cfg.hair); mesh.parent.add(hair); }
   if (hg) { hair = makeHair(T, mesh, hg, cfg.hair, cfg.style); mesh.parent.add(hair); }
   const shape = shapeFor(cfg.sex, cfg.muscle, cfg.fat);
   applyShape(mesh, shape); if (hair) applyShape(hair, shape);
-  if (rec) { try { fitFace(T, mesh, await getHead(cfg.sex), rec, await photoTexture(T, rec.blob)); } catch (e) { console.warn('face', e); } }
   root.updateMatrixWorld(true);
   const height = new T.Box3().setFromObject(mesh).max.y;
   return { scene: root, mesh, hair, height, cfg };
