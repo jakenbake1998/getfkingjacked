@@ -1261,14 +1261,14 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.14</div>
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.15</div>
       <div class="sub" style="margin:6px 4px 0;color:var(--dim);font-size:12px;line-height:1.45">Muscle body adapted from <a href="https://github.com/Charleeh/ecorche" target="_blank" rel="noopener" style="color:inherit">Écorché</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener" style="color:inherit">CC BY-SA 4.0</a>. Based on BodyParts3D, © The Database Center for Life Science, CC BY 4.0, and Z-Anatomy by Gauthier Kervyn, CC BY-SA 4.0.</div>`;
       return;
     }
     app.innerHTML = `<div class="top"><div class="title-i"><h1>Body</h1><button class="info-btn inline" data-act="bodyinfo" aria-label="What’s on this page">i</button></div><button class="setup-btn" data-act="bodyview" data-k="setup" aria-label="Settings: plan, equipment, figure and data"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button></div>
 
       <h2>Muscle recovery <button class="info-btn inline" data-act="recinfo" aria-label="How recovery is estimated">i</button></h2>
-      <div class="card">${window.Muscle3D ? `<div class="m3d rec-body" data-keep data-key="m3d-recovery"><div class="m3d-stage" data-m3d="recovery" role="img" aria-label="Your muscles, coloured by how recovered they are"></div>
+      <div class="card">${window.Muscle3D ? `<div class="m3d rec-body" data-keep data-key="m3d-recovery"><div class="m3d-stage" data-m3d="recovery" role="img" aria-label="Your muscles, coloured by how recovered they are"><div class="rec-wait">${muscleMap([], [])}Loading your body</div></div>
         <div class="m3d-btns"><button type="button" class="chip" data-m3="front">Front</button><button type="button" class="chip" data-m3="back">Back</button></div></div>
         <div class="rec-key"><span><i class="k-low"></i>Tired</span><span><i class="k-mid"></i>Recovering</span><span><i class="k-ok"></i>Ready</span></div>` : ''}${rec.map((r) => `<div class="rec-row"><span class="rec-g">${r.group}</span><div class="track"><div class="fill ${r.pct >= 90 ? 'met' : r.pct < 50 ? 'low' : ''}" style="width:${r.pct}%"></div></div><span class="rec-p">${r.pct}%</span><small>${r.pct >= 90 ? 'Ready' : 'Trained ' + (r.hoursAgo < 24 ? r.hoursAgo + ' h ago' : Math.round(r.hoursAgo / 24) + ' d ago')}</small></div>`).join('')}</div>
 
@@ -1884,7 +1884,12 @@
   });
   document.addEventListener('focusin', (ev) => { if (ev.target.matches && ev.target.matches('.field input')) setTimeout(() => ev.target.select(), 0); });
 
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const sw = navigator.serviceWorker, mine = ((document.querySelector('script[src*="app.js"]') || {}).src || '').split('v=')[1];
+    sw.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+    // v4.15: the app opens from its saved copy, so a new version waits for the next open: say so
+    sw.addEventListener('controllerchange', () => caches.keys().then((ks) => { const num = (x) => x.split('.').reduce((a, n) => a * 1000 + (+n || 0), 0); if (mine && ks.some((k) => k.startsWith('gfj-v') && num(k.slice(5)) > num(mine))) toast('Update ready. Close the app and open it again to get it.', 6000); }).catch(() => {}));
+  }
   keepAwake();
   render();
   // A figure picture is ready: swap just that picture, not the whole page.
@@ -1892,4 +1897,5 @@
     document.querySelectorAll(`[data-th="${ev.detail}"]`).forEach((el) => { el.outerHTML = thumb(ev.detail, el.classList.contains('sm') ? 'thumb sm' : 'thumb'); });
   });
   if (window.Figure3D) Figure3D.warm();
+  setTimeout(() => { if (!document.hidden && E.S && window.Muscle3D) Muscle3D.preload(); }, 3500); // after the opening title has slid away
 })();

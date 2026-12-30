@@ -14,7 +14,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <script>if (navigator.standalone) document.documentElement.classList.add('ios-app')</script>
 <script>window.applyTheme = function () { var c = 'gold', m = 'dark'; try { c = localStorage.getItem('gfj.theme') || c; m = localStorage.getItem('gfj.mode') || m; } catch (e) {}
   if (!/^(gold|ocean|teal|grape|pink)$/.test(c)) c = 'gold'; if (m === 'auto') m = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; if (m !== 'light') m = 'dark';
@@ -358,6 +358,10 @@ h2.dd-group{margin-top:30px;padding-top:22px;border-top:1px solid var(--line)}
 /* v5.0: 3D muscle body on the Target tab */
 .m3d.rec-body{height:400px;margin:-4px 0 0}
 .rec-body:not(.ready){background:radial-gradient(60% 50% at 50% 50%,var(--panel2),transparent)}
+.rec-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:14px;font-weight:600;transition:opacity .35s;pointer-events:none}
+.rec-wait .mmap{height:300px;opacity:.3;animation:recWait 1.4s ease-in-out infinite alternate}.rec-wait .mmap .mb,.rec-wait .mmap .mo{fill:var(--dim)}.rec-wait .mmap path,.rec-wait .mmap ellipse{stroke:var(--panel)}.rec-wait .mlab{display:none}
+.ready .rec-wait{opacity:0}@keyframes recWait{to{opacity:.65}}
+@media (prefers-reduced-motion:reduce){.rec-wait .mmap{animation:none}}
 .rec-body.fail{display:none}
 .rec-key{display:flex;justify-content:center;gap:18px;font-size:13px;color:var(--muted);margin:8px 0 12px}
 .rec-key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
@@ -562,9 +566,8 @@ body.noscroll{overflow:hidden}
 
 /* Opening splash. First open: full trailer with sound. Every open after: 1.5s title slam. Then slides up. */
 #splash{position:fixed;inset:0;z-index:100;background:#0d1013;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:transform .38s cubic-bezier(.7,0,.3,1)}
-#splash .sp-bg{position:absolute;inset:-40px;background:url(img/splash/end.jpg) center/cover;filter:blur(28px) brightness(.55)}
 #splash .sp-box{position:absolute;inset:0;background:url(img/splash/end.jpg) center/cover no-repeat}
-#splash .sp-bgv{position:absolute;left:50%;top:50%;width:140%;height:140%;transform:translate(-50%,-50%);object-fit:cover;filter:blur(26px) brightness(.62) saturate(1.25)}
+#splash.open .sp-box{background-image:none}
 #splash.first .sp-box{background-image:url(img/splash/first.jpg)}
 #splash .sp-box video{width:100%;height:100%;display:block;object-fit:cover;object-position:50% 50%}
 #splash.gone{transform:translateY(-100%)}
@@ -901,7 +904,7 @@ html.ios-app[data-mode=light] body::before{content:'';position:fixed;left:0;righ
 </style>
 </head>
 <body>
-<div id="splash"><div class="sp-bg"></div><div class="sp-box"></div></div>
+<div id="splash"><div class="sp-box"></div></div>
 <script>
 (function(){
   var sp=document.getElementById('splash'), box=sp.querySelector('.sp-box'), done=false, FLAG='gfj.introSeen';
@@ -911,11 +914,6 @@ html.ios-app[data-mode=light] body::before{content:'';position:fixed;left:0;righ
     sp.classList.add('gone'); setTimeout(function(){ sp.remove(); }, 450); }
   var v=document.createElement('video'); v.setAttribute('playsinline',''); v.playsInline=true; v.preload='auto';
   box.appendChild(v); v.addEventListener('ended', hide);
-  // a blurred, muted copy of the same video fills the screen above and below, kept in step with the real one
-  var bg=document.createElement('video'); bg.className='sp-bgv'; bg.muted=true; bg.setAttribute('muted',''); bg.setAttribute('playsinline',''); bg.playsInline=true; bg.preload='auto';
-  sp.insertBefore(bg, box);
-  v.addEventListener('playing', function(){ bg.src=v.currentSrc||v.src; try{ bg.currentTime=v.currentTime; }catch(e){} var b=bg.play(); if(b&&b.catch) b.catch(function(){}); });
-  v.addEventListener('timeupdate', function(){ if(bg.readyState>1 && Math.abs(bg.currentTime-v.currentTime)>0.25){ try{ bg.currentTime=v.currentTime; }catch(e){} } });
   if(first){
     // First time on this phone: the whole trailer, with sound. Phones block sound until a tap,
     // so if autoplay with sound is refused, show a Tap to start button.
@@ -929,11 +927,13 @@ html.ios-app[data-mode=light] body::before{content:'';position:fixed;left:0;righ
     });
     v.addEventListener('error', hide);
   } else {
-    // Every open after: the 1.5s title slam, silent, then slide away. Tap to skip; never longer than 2.2s.
+    // Every open after: the 1.5s title slam, silent, then slide away. Tap to skip. If it can't start quickly, a still of the title shows instead.
+    sp.classList.add('open'); var going=false, still=function(){ if(going||done) return; sp.classList.remove('open'); v.style.display='none'; setTimeout(hide, 700); };
+    v.addEventListener('playing', function(){ if(going) return; going=true; setTimeout(hide, 2200); });
     v.muted=true; v.autoplay=true; v.src='img/splash/open.mp4';
-    var q=v.play(); if(q&&q.catch) q.catch(function(){ v.style.display='none'; setTimeout(hide, 900); });
-    v.addEventListener('error', function(){ v.style.display='none'; setTimeout(hide, 900); });
-    sp.addEventListener('click', hide); setTimeout(hide, 2200);
+    var q=v.play(); if(q&&q.catch) q.catch(still);
+    v.addEventListener('error', still);
+    sp.addEventListener('click', hide); setTimeout(still, 1100);
   }
 })();
 </script>
@@ -942,14 +942,14 @@ html.ios-app[data-mode=light] body::before{content:'';position:fixed;left:0;righ
 <nav class="tabs" id="tabs"></nav>
 <div id="detail"></div>
 <div id="overlay"></div>
-<script src="js/data.js?v=4.14.0"></script>
-<script src="js/exinfo.js?v=4.14.0"></script>
-<script src="js/figure.js?v=4.14.0"></script>
-<script src="js/mocap.js?v=4.14.0"></script>
-<script src="js/poses.js?v=4.14.0"></script>
-<script src="js/figure3d.js?v=4.14.0"></script>
-<script src="js/muscle3d.js?v=4.14.0"></script>
-<script src="js/engine.js?v=4.14.0"></script>
-<script src="js/app.js?v=4.14.0"></script>
+<script src="js/data.js?v=4.15.0"></script>
+<script src="js/exinfo.js?v=4.15.0"></script>
+<script src="js/figure.js?v=4.15.0"></script>
+<script src="js/mocap.js?v=4.15.0"></script>
+<script src="js/poses.js?v=4.15.0"></script>
+<script src="js/figure3d.js?v=4.15.0"></script>
+<script src="js/muscle3d.js?v=4.15.0"></script>
+<script src="js/engine.js?v=4.15.0"></script>
+<script src="js/app.js?v=4.15.0"></script>
 </body>
 </html>

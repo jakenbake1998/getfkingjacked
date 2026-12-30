@@ -95,7 +95,7 @@ diffuseColor.rgb = body * open;`)
     hl.needsUpdate = true; return { back: worst < 90 && back, lo: 0.6, hi: 1.2 };
   }
   // v4.10: the Body page opens on your own character, which then dissolves to a faint ghost over the muscles and stays
-  const GHOST = 0.1, HOLD = 900, FADE = 1700, WAIT = 3000;
+  const GHOST = 0.1, HOLD = 900, FADE = 1700, WAIT = 900;
   const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
   function mount(el, main, sec, ex, heat) {
     if (el._m3) { // already set up: take the shared canvas back if another view had it, and refresh the colours
@@ -162,5 +162,7 @@ diffuseColor.rgb = body * open;`)
       el._m3api = { V, draw, turn, show() { colour(); view.el = el; if (r.domElement.parentNode !== el) el.insertBefore(r.domElement, gc); kick(); } };
     }).catch((e) => { console.warn('muscle body', e); el._m3 = false; const b = el.closest('.rec-body'); if (b) b.classList.add('fail'); }); // the flat drawing underneath stays
   }
-  window.Muscle3D = { mount, EXTRA };
+  // v4.15: get the body (and the character that fades over it) ready before the Body page is opened
+  const preload = () => load().then(() => { if (window.Figure3D && Figure3D.preload) return Figure3D.preload(); }).catch(() => {});
+  window.Muscle3D = { mount, EXTRA, preload };
 })();

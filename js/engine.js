@@ -837,6 +837,7 @@
   function exportJSON() {
     // v4.7: saved characters ride along (body, hair, colours; face photos stay on the phone)
     const o = Object.assign({}, S); try { const c = JSON.parse(localStorage.getItem('gfj.chars') || 'null'); const k = Array.isArray(c) ? c.map((x) => (x && x.kind !== 'file' ? x : null)) : []; if (k.some(Boolean)) o.characters = k; /* uploaded 3D files are too big for a backup */ } catch (e) {}
+    try { const c = localStorage.getItem('gfj.theme'), m = localStorage.getItem('gfj.mode'); if (c || m) o.look = { c, m }; } catch (e) {} // v4.15: the colour theme too
     return JSON.stringify(o, null, 1);
   }
   function importJSON(txt) {
@@ -854,6 +855,8 @@
       } catch (e) {}
     }
     delete s.characters;
+    if (s.look) try { if (typeof s.look.c === 'string') localStorage.setItem('gfj.theme', s.look.c); if (typeof s.look.m === 'string') localStorage.setItem('gfj.mode', s.look.m); if (window.applyTheme) applyTheme(); } catch (e) {}
+    delete s.look;
     S = migrate(s);
     save();
   }

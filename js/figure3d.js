@@ -2106,6 +2106,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
   function runThumbs() {
     thumbJob = 0;
     if (!want.size) return;
+    if (document.querySelector('#splash:not(.first)')) { thumbJob = setTimeout(runThumbs, 150); return; } // v4.15: heavy drawing waits until the opening title is done, so it plays smoothly
     load().then(() => {
       if (thumbJob) return;
       if (busy()) { thumbJob = setTimeout(runThumbs, 200); return; }
@@ -2137,7 +2138,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
     mount,
     ghost,
     key: styleKey, // what a style's pictures are filed under (the character and its age)
-    warm() {},
+    warm() {}, preload: () => load(),
     _front: (id, k) => { const d = getDef(id), S = solve3(d, typeof k === 'object' ? k : poseAt(d, k)); return { fix: d.armFix, J: S.J, F: S.F }; }, // for checks
     _solve: (id, k) => { const d = getDef(id); return d ? solve3(d, poseAt(d, k)).J : null; },
     snap: (id, k, size, yaw) => load().then(() => snap(id, k, size || 300, yaw)), // debugging / previews
