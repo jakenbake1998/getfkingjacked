@@ -104,6 +104,8 @@ diffuseColor.rgb = body * open;`)
       return;
     }
     el._m3 = true; el._heat = heat;
+    const frame = el.closest('.m3d') || el; frame.classList.add('quiet'); // the stand-in drawing only shows if loading really drags
+    setTimeout(() => { if (!M) frame.classList.remove('quiet'); }, 800);
     const x = EXTRA[ex] || [[], []];
     let who = null; // the character, once it is ready
     const mine = heat && window.Figure3D && Figure3D.ghost ? Figure3D.ghost().then((g) => { who = g; }).catch((e) => console.warn('body page figure', e)) : null;
@@ -160,7 +162,7 @@ diffuseColor.rgb = body * open;`)
       if (window.ResizeObserver) new ResizeObserver(kick).observe(el);
       r.domElement.className = 'm3d-cv'; el.appendChild(r.domElement); if (who) addGhost(); else if (mine) mine.then(() => { if (who && el.isConnected) { addGhost(); kick(); } }); draw(); box.classList.remove('fail'); box.classList.add('ready'); marks();
       el._m3api = { V, draw, turn, show() { colour(); view.el = el; if (r.domElement.parentNode !== el) el.insertBefore(r.domElement, gc); kick(); } };
-    }).catch((e) => { console.warn('muscle body', e); el._m3 = false; const b = el.closest('.rec-body'); if (b) b.classList.add('fail'); }); // the flat drawing underneath stays
+    }).catch((e) => { console.warn('muscle body', e); el._m3 = false; frame.classList.remove('quiet'); const b = el.closest('.rec-body'); if (b) b.classList.add('fail'); }); // the flat drawing underneath stays
   }
   // v4.15: get the body (and the character that fades over it) ready before the Body page is opened
   const preload = () => load().then(() => { if (window.Figure3D && Figure3D.preload) return Figure3D.preload(); }).catch(() => {});

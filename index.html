@@ -357,10 +357,11 @@ h2.dd-group{margin-top:30px;padding-top:22px;border-top:1px solid var(--line)}
 .rep-opt b{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rep-opt small{color:var(--muted);font-size:12px}
 /* v5.0: 3D muscle body on the Target tab */
 .m3d.rec-body{height:400px;margin:-4px 0 0}
-.rec-body:not(.ready){background:radial-gradient(60% 50% at 50% 50%,var(--panel2),transparent)}
-.rec-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:14px;font-weight:600;transition:opacity .35s;pointer-events:none}
-.rec-wait .mmap{height:300px;opacity:.3;animation:recWait 1.4s ease-in-out infinite alternate}.rec-wait .mmap .mb,.rec-wait .mmap .mo{fill:var(--dim)}.rec-wait .mmap path,.rec-wait .mmap ellipse{stroke:var(--panel)}.rec-wait .mlab{display:none}
-.ready .rec-wait{opacity:0}@keyframes recWait{to{opacity:.65}}
+.rec-body:not(.ready):not(.quiet){background:radial-gradient(60% 50% at 50% 50%,var(--panel2),transparent)}
+.rec-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:14px;font-weight:600;pointer-events:none;animation:recIn .5s ease-out both}
+.rec-wait .mmap{height:350px;opacity:.3;animation:recWait 1.4s ease-in-out infinite alternate}.rec-wait .mmap .mb,.rec-wait .mmap .mo{fill:var(--dim)}.rec-wait .mmap path,.rec-wait .mmap ellipse{stroke:var(--panel)}.rec-wait .mlab,.rec-wait .mmap>g+g{display:none}
+/* v4.15.1: 'quiet' = loading, but not for long enough to say so: the outline and the flat drawing stay out of sight, so they can't flash behind the 3D body */
+.ready .rec-wait,.quiet .rec-wait,.quiet .m3d-flat{display:none!important}@keyframes recIn{from{opacity:0}}@keyframes recWait{to{opacity:.65}}
 @media (prefers-reduced-motion:reduce){.rec-wait .mmap{animation:none}}
 .rec-body.fail{display:none}
 .rec-key{display:flex;justify-content:center;gap:18px;font-size:13px;color:var(--muted);margin:8px 0 12px}
@@ -942,14 +943,14 @@ html.ios-app[data-mode=light] body::before{content:'';position:fixed;left:0;righ
 <nav class="tabs" id="tabs"></nav>
 <div id="detail"></div>
 <div id="overlay"></div>
-<script src="js/data.js?v=4.15.0"></script>
-<script src="js/exinfo.js?v=4.15.0"></script>
-<script src="js/figure.js?v=4.15.0"></script>
-<script src="js/mocap.js?v=4.15.0"></script>
-<script src="js/poses.js?v=4.15.0"></script>
-<script src="js/figure3d.js?v=4.15.0"></script>
-<script src="js/muscle3d.js?v=4.15.0"></script>
-<script src="js/engine.js?v=4.15.0"></script>
-<script src="js/app.js?v=4.15.0"></script>
+<script src="js/data.js?v=4.15.1"></script>
+<script src="js/exinfo.js?v=4.15.1"></script>
+<script src="js/figure.js?v=4.15.1"></script>
+<script src="js/mocap.js?v=4.15.1"></script>
+<script src="js/poses.js?v=4.15.1"></script>
+<script src="js/figure3d.js?v=4.15.1"></script>
+<script src="js/muscle3d.js?v=4.15.1"></script>
+<script src="js/engine.js?v=4.15.1"></script>
+<script src="js/app.js?v=4.15.1"></script>
 </body>
 </html>
