@@ -592,6 +592,7 @@
         const to = add(add(sho, TF, p.hp[0]), T, p.hp[1]); to.z = sg * (p.gz != null ? p.gz : def.gripZ || 28); // v4.9: p.gz = grip width in this pose; p.el = where the elbow points [forward, up the body, out]
         const r = reach(sho, to, p.el ? add(sho, add(add(v3(0, 0, sg * p.el[2]), T, p.el[1]), TF, p.el[0]), 20) : def.hpUp ? add(sho, add(v3(0, 0, sg), T, def.hpUp), 20) : add(sho, add(add(v3(0, 0, sg * 0.9), T, -1), TF, -0.7), 20)); elb = r.elb; hand = r.hand;
       }
+      if (p.gr) { const g = p.gr[i], r = reach(sho, v3(g[0], g[1], g[2]), add(sho, v3(p.el[0], p.el[1], sg * p.el[2]), 20)); elb = r.elb; hand = r.hand; } // holding on to a wall: where each hand is from the hips
       if (p.hh) { const r = reach(sho, add(add(add(J.head, F.head, p.hh[0]), H, p.hh[1]), lat, sg * p.hh[2]), add(sho, add(TF, lat, sg * 1.2), 20)); elb = r.elb; hand = r.hand; } // fingertips beside the head, elbows out: they ride with the head
       if (def.vert != null) { const r = reach(sho, v3(def.vert, hand.y, hand.z), elb); elb = r.elb; hand = r.hand; } // a machine bar on upright rods: straight up and down, whatever the arms do
       if (p.hc) { // both hands on one thing (woodchop): where it is from the middle of the chest [forward, up, side], and both arms reach for it
@@ -606,6 +607,7 @@
       const dt = limb(th[i], labd[i] + wide, sg), ds = limb(sh[i], slabd[i] + wide * 0.3, sg);
       let knee = add(hj, dt, L.th), ank = add(knee, ds, L.sh);
       if (p.lp) { const r = legReach(hj, v3(p.lp[0], p.lp[1], sg * (11 + BD.stance * 0.7)), add(hj, v3(-0.4, -1, sg * (0.25 + BD.stance * 0.05)), 30)); knee = r.knee; ank = r.ank; } // leg press: where the foot is from the hip
+      if (p.ft) { const g = p.ft[i], r = legReach(hj, v3(g[0], g[1], g[2]), add(hj, v3(p.kn[0], p.kn[1], sg * p.kn[2]), 30)); knee = r.knee; ank = r.ank; }
       if (def.kneesOut) { // the knees open round the line from hip to foot; hips and feet stay where they are
         const ax = nrm(sub(ank, hj)), c = add(hj, ax, dot(sub(knee, hj), ax)), r = sub(knee, c); if (len3(r) > 2) knee = add(c, rotAxis(r, ax, -sg * def.kneesOut * sstep(4, 18, len3(r)))); }
       J['hipj' + i] = hj; J['knee' + i] = knee; J['ankle' + i] = ank;
@@ -1083,7 +1085,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
     farmers_walk: 'neutral', kb_farmers_walk: 'neutral',
     standing_arnold: 'under', sa_db_press: 'over', seated_rear_delt: 'neutral', underhand_rear_delt: 'under', cable_rear_delt_fly: 'neutral', cable_front_raise: 'over', lat_to_front: 'over',
     btb_cable_lateral: 'neutral', kb_bottoms_up: 'neutral', prone_y: 'neutral', prone_t: 'over', prone_w: 'neutral', kb_row: 'neutral', kb_bo_row: 'neutral', rev_bb_row: 'under', pendlay_row: 'over',
-    tbar_row: 'neutral', hk_cable_row: 'neutral', wide_pulldown: 'over', rev_pulldown: 'under', vbar_pulldown: 'neutral', wide_pullup: 'over', neg_pullup: 'over', dead_hang: 'over',
+    tbar_row: 'neutral', hk_cable_row: 'neutral', wide_pulldown: 'over', rev_pulldown: 'under', vbar_pulldown: 'neutral', wide_pullup: 'over', neg_pullup: 'over', dead_hang: 'over', boulder_climb: 'over', finger_hang: 'over',
     db_rolling_ext: 'neutral', db_handle_pushup: 'neutral', cross_cable_ext: 'neutral', sa_kb_floor_press: 'over', hk_sa_pulldown: 'neutral', db_wrist_curl: 'under', db_rev_wrist_curl: 'over', band_pullup: 'over', scap_pullup: 'over', seated_db_calf_raise: 'neutral', side_er: 'neutral', band_er: 'neutral', db_scaption: 'neutral', suitcase_carry: 'neutral',
     db_shrug: 'neutral', cross_hammer: 'neutral', zottman_curl: 'under', db_squeeze_press: 'neutral', db_sldl: 'over', db_rdl_row: 'neutral', db_woodchop: 'neutral',
   };
@@ -1155,6 +1157,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
     return Array.isArray(b) ? b.map((_, j) => one(a[j], b[j], c[j], d[j])) : one(a, b, c, d);
   }
   function poseAt(def, s) {
+    if (def.cycle) return def.cycle(s); // v4.16: climbing: a loop that never turns back
     const clip = clipOf(def);
     if (clip && def.mocapFit) { // a clip borrowed from a similar move: this exercise's own a/b poses, plus how the real body strays from a straight blend
       const inv = def.mocapInv; // pose a is the bottom of the rep (deadlift, thruster): start the loop there
@@ -1245,6 +1248,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
   const clampN = (x, m) => Math.max(-m, Math.min(m, x));
   // The live pose for phase ph (0..1) of the rep at time now (ms): what the animation loop plays.
   function poseLive(def, ph, now) {
+    if (def.cycle) return def.cycle(ph);
     const clip = clipOf(def), rep = repAt(def, def.alt ? ph * 2 : ph), lagK = 2600 / periodOf(def); // joints trail by a time, not by a share of a longer rep
     const at = (q) => { const r = repAt(def, q); if (!r) return clip ? poseAt(def, q) : poseAB(def, ease2(q), (k) => ease2(q - (LAG[k] || 0)));
       if (clip) return poseAt(def, Math.min(0.999999, clipPhase(clip, r.s, r.s >= 1 ? 1 : r.dir)));
@@ -1552,6 +1556,30 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       const wm = new T.MeshStandardMaterial({ color: 0x59626b, roughness: 0.95 }), h = def.wall === 'back' ? 178 : 206, x = def.wall === 'back' ? Math.min(A.J.hip.x - deepest(BD.b, -0.15, 0.3), A.J.sho.x - deepest(BD.b, 0.5, 0.95)) - 1 : Math.max(A.J.hand0.x, A.J.elb0.x, B.J.hand0.x, B.J.elb0.x) + BD.fa * 0.85 + 1.8;
       box(3, h, 84, x + (def.wall === 'back' ? -1.5 : 1.5), FLOOR - h / 2, 0, wm);
     }
+    const wallMat = (lit, flat) => (j3 ? lit : new T.MeshBasicMaterial({ color: flat })); // the drawn figures' blue back light would turn a big wall bright blue
+    if (def.climb) { // v4.16: an indoor bouldering wall. The panel stays; its seams, bolt holes and holds slide down past him and repeat every two cycles
+      const C = def.climb, g = new T.Group(), rnd = ((n) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; })(77), span = 2 * C.H, m = (c, r) => new T.MeshStandardMaterial({ color: c, roughness: r || 0.8 });
+      const panel = new T.Mesh(new T.BoxGeometry(4, 900, 900), wallMat(m(0x6b7680, 0.95), 0x46505a)); panel.position.set(C.wall + 2, -C.hip[1], 0); scene.add(panel);
+      const blob = (seed) => { const o = new T.SphereGeometry(1, 20, 14), q = o.attributes.position, v = new T.Vector3(); for (let k = 0; k < q.count; k++) { v.fromBufferAttribute(q, k); const f = 1 + 0.13 * Math.sin(3 * v.y + seed) + 0.11 * Math.sin(4 * v.z + 2 * seed) + 0.08 * Math.sin(5 * v.x - seed); q.setXYZ(k, v.x * f, v.y * f, v.z * f); } o.computeVertexNormals(); return o; };
+      const geo = [1, 2.3, 4.1, 5.7].map(blob), route = m(0xf2b61c, 0.6), other = [0x3f8fd0, 0xd8506a, 0x47b07a, 0x8a62c9].map((c) => m(c, 0.7));
+      const put = (ge, ma, y, z, h, w, d) => { const o = new T.Mesh(ge, ma); o.scale.set(d, h, w); o.position.set(C.wall, y - C.hip[1], z); g.add(o); return o; };
+      const dots = [], seam = m(0x434c55, 1), bolt = new T.InstancedMesh(new T.CylinderGeometry(0.9, 0.9, 0.5, 8).rotateZ(Math.PI / 2), m(0x2d343b, 1), 9 * 4 * 15);
+      const extra = Array.from({ length: 12 }, (_, k) => ({ y: ((Math.floor(k / 2) + 0.2 + 0.6 * rnd()) / 6) * span, z: (k % 2 ? 1 : -1) * (42 + ((k >> 1) * 29) % 72 + rnd() * 8), s: 3.2 + rnd() * 4, g: Math.floor(rnd() * 4), c: Math.floor(rnd() * 4) }));
+      for (let r = -4; r < 5; r++) {
+        const y0 = r * span;
+        for (const l of C.limbs) for (const n of [0, 1]) { const h = C.hold(l, n + 2 * r); if (l.hand != null) put(geo[(n + l.hand * 2) % 4], route, h.y - 3.4, h.z, 4.2, 6.8, 6.4); else put(geo[(n + 1) % 4], route, h.y - 7.6, h.z, 2.6, 4.6, 5.4); }
+        for (const e of extra) put(geo[e.g], other[e.c], y0 + e.y, e.z, e.s * 0.8, e.s * 1.25, e.s);
+        const sm = new T.Mesh(new T.BoxGeometry(0.4, 0.9, 900), seam); sm.position.set(C.wall - 0.1, y0 - C.hip[1], 0); g.add(sm);
+        for (let a = 0; a < 4; a++) for (let b = 0; b < 15; b++) dots.push([y0 + (a + 0.5) * span / 4, (b - 7) * 22]);
+      }
+      const M = new T.Matrix4(); dots.forEach(([y, z], n) => bolt.setMatrixAt(n, M.makeTranslation(C.wall - 0.1, y - C.hip[1], z))); bolt.frustumCulled = false; g.add(bolt);
+      scene.add(g); props.climb = g;
+    }
+    if (def.board) { // a wooden finger board on the wall
+      const b = def.board, wood = new T.MeshStandardMaterial({ color: 0xc89a5f, roughness: 0.75 }), slot = new T.MeshStandardMaterial({ color: 0x6d4c29, roughness: 0.9 });
+      box(3, 260, 190, b.x + 5.5, 60, 0, wallMat(new T.MeshStandardMaterial({ color: 0x59626b, roughness: 0.95 }), 0x3a434c)); box(5, 20, 66, b.x + 1.5, b.y - 6, 0, wood);
+      box(4, 3, 66, b.x - 2, b.y, 0, wood); for (const z of [-19, 0, 19]) box(0.6, 5, 13, b.x - 1.1, b.y - 9, z, slot); // the big edge he holds, and smaller pockets above it
+    }
     if (def.pullbar) { // overhead bar with two posts
       const y = A.J.mid.y, x = A.J.mid.x, zp = 58; // v3.5: the bar runs through the fists; v4.9: rack width, so the widest grip clears the posts
       zbar(1.6, 2 * zp, x, y, 0, steel, 'grip');
@@ -1672,7 +1700,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
     const cx2 = cv.getContext('2d'); const gr = cx2.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); cx2.fillStyle = gr; cx2.fillRect(0, 0, 64, 64);
     const shadow = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), transparent: true, depthWrite: false }));
-    shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
+    shadow.rotation.x = -Math.PI / 2; scene.add(shadow); shadow.visible = !def.climb;
     // framing box over the whole movement
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const k of [0, 0.5, 1]) { const S = solve3(def, poseAt(def, k)); for (const j of Object.values(S.J)) { x0 = Math.min(x0, j.x - 10); x1 = Math.max(x1, j.x + 10); y0 = Math.min(y0, j.y - 12); y1 = Math.max(y1, j.y + 10); } }
@@ -1891,6 +1919,7 @@ if (dqOn > 0.5) { vec3 sv = (bindMatrix * vec4(transformed, 1.0)).xyz; vec4 qR, 
       }
     }
     if (s.j3) poseJ3(s, J, F);
+    if (props.climb && pk.wall) props.climb.position.set(0, -pk.wall[0], -pk.wall[1]);
     if (props.landPlate && def.smallPlate) props.landPlate.scale.set(0.65, 1.7, 0.65);
     if (props.mid) props.mid.position.copy(W3(add(J.mid, nrm(sub(J.hand0, J.elb0)), def.hold === 'wheel' ? 4 : 0)));
     if (def.hold === 'kbmid') bellDir(props.mid, def, s.hf[0], J.hand0, J.elb0);

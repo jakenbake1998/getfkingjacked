@@ -406,6 +406,15 @@ window.planFor = (place, goal, split) => {
 };
 
 // ---------- v4.2: plan add-ons. Pick any on top of your plan; they show on your plan card. ----------
+// The finger warm-up, 5 minutes in all. The 10 s on / 20 s off, feet-on-the-floor pulls follow the low-load routine in PMC11576708; the moves, the grips picked for a beginner and the length are ours.
+window.FINGERS = [
+  { secs: 20, name: 'Wrist circles', how: 'Slow and loose, both directions.' },
+  { secs: 20, name: 'Open and close', how: 'Spread your fingers wide, then make a loose fist.' },
+  { secs: 20, name: 'Finger curls', how: 'Bend just your fingertips, then roll down into a fist and back up.' },
+].concat(...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
+  const g = n <= 4 ? ['Open hand, all four fingers', 'Biggest edge. Fingers nearly straight, thumb off.'] : n <= 6 ? ['Open hand, first three fingers', 'Same big edge, little finger off.'] : ['Half crimp, all four fingers', 'Fingers bent about 90°, thumb off.'];
+  return [{ secs: 10, name: g[0], how: g[1], pull: n }, { secs: 20, name: n === 8 ? 'Shake out' : 'Rest', how: n === 8 ? 'Last one done. Shake your hands loose.' : n === 4 || n === 6 ? 'Next grip: ' + (n === 4 ? 'first three fingers.' : 'half crimp.') : 'Let go and shake your hands loose.', rest: n }];
+}));
 window.ADDONS = {
   bench: {
     name: 'Jeremy Chest', by: 'Ryan’s 400-lb bench method, from Jeremy Ethier', day: 'Your pressing day (push, upper or full body)', c1: '#ffffff', c2: '#ff3b1f',
@@ -415,6 +424,15 @@ window.ADDONS = {
       'Warm-up ramp: empty bar for 10, then fewer reps as the weight climbs to your top set.',
       'Tell it where the bar slows down. Next chest day adds a lift for that spot.',
       'Size work after: incline press for 12s, flyes for 15s.',
+    ],
+  },
+  climb: { // v4.16: S.climb = the open session, S.climbs = finished ones
+    name: 'Climb Time', by: 'Finger warm-up, then bouldering', day: 'Every other gym day, after your lifts', c1: '#ffffff', c2: '#0f9d76',
+    does: [
+      '5 minutes on the finger board: light pulls, feet on the floor.',
+      'Then a 25-minute timer for climbing.',
+      'It’s on top of your normal workout time, and your lifts stay the same.',
+      'Not feeling it? Skip it with one tap.',
     ],
   },
 };

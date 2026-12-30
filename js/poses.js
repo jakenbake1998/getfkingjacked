@@ -875,4 +875,40 @@
   add('suitcase_carry', Object.assign({}, D.farmers_walk, { hold: 'db1', cam: [0.86, 0.1, 0.5], target: { obliques: 1, glutes: 2, forearms: 2, traps: 2 } }));
   add('hip_flexor_stretch', { root: 'knee0', at: [96, FL - 5.5], mat: [40, 170], noClear: true, cam: [0.25, 0.14, 0.96], target: { quadriceps: 1, glutes: 2, abdominals: 2 }, tempo: [2, 2.6, 1.8, 0.6],
     a: Object.assign({ t: 3, cv: -6, th: [0, 88], sh: [-90, 0] }, HIPS), b: Object.assign({ t: -2, cv: 8 }, HIPS), path: (s) => { const f = mix(0, 17, s), H = [40 * sn(f), 40 * cs(f)], q = legTo(H, [40, 0]); return { th: [-f, q[0]], sh: [-90, q[1]] }; } });
+
+  // ---- v4.16 Climb Time add-on: these two are not lifts, they only play on the climbing screen ----
+  // He stays in the middle and the wall slides down past him. One hand or foot moves at a time, each once per cycle; two cycles make the loop.
+  // Heights are measured up from the hips. gr / ft: where the hands and ankles are from the hips [toward the wall, down, side].
+  const CL = { H: 44, d: 0.2, hip: [100, 112], wall: 126,
+    limbs: [ // when it moves, how high it lands, which side it is on in cycle 1 and cycle 2
+      { hand: 0, s0: 0, top: 86, z: [15, 25], dy: [0, 3] }, { foot: 1, s0: 0.24, top: -36, z: [-20, -11], dy: [0, -3] },
+      { hand: 1, s0: 0.5, top: 86, z: [-24, -14], dy: [2, -2] }, { foot: 0, s0: 0.74, top: -36, z: [12, 21], dy: [-2, 1] }] };
+  const sm5 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * x * (10 - 15 * x + 6 * x * x); }, par = (n) => ((n % 2) + 2) % 2;
+  CL.hold = (l, n) => ({ y: l.top + CL.H * (n + l.s0 + CL.d) + l.dy[par(n)], z: l.z[par(n)] });
+  CL.rise = (c) => CL.H * (c - 0.1 * Math.sin(4 * Math.PI * (c - 0.05)) / (2 * Math.PI)); // he pushes up between reaches
+  add('boulder_climb', { root: 'hip', at: CL.hip, noClear: true, climb: CL, footPitch: 4, period: 12500, cam: [-0.8, 0.1, 0.6], view: [30, 2, 140, 190], a: { t: 2 },
+    still: false, off: 0, at0: 0,
+    cycle(ph) {
+      if (this.still) this.off = ph - this.at0; else this.at0 = ph - this.off; // paused: he waits on the wall, then carries on from there
+      ph = this.at0;
+      const c = (((ph % 1) + 1) % 1) * 2, B = CL.rise(c), bz = 4 * Math.sin(2 * Math.PI * (c - 0.1)), gr = [], ft = [];
+      for (const l of CL.limbs) {
+        const n = Math.floor(c - l.s0), u = (c - l.s0 - n) / CL.d, q = sm5(u), a = CL.hold(l, n - 1), b = CL.hold(l, n), out = u < 1 ? Math.sin(Math.PI * q) : 0;
+        const y = a.y + (b.y - a.y) * q - B, z = a.z + (b.z - a.z) * q - bz;
+        if (l.hand != null) gr[l.hand] = [21.5 - 8 * out, -y, z]; else ft[l.foot] = [9 - 8 * out, -y, z];
+      }
+      const w = Math.sin(2 * Math.PI * (c - 0.1));
+      return { t: 3 + 2 * Math.cos(4 * Math.PI * c), tw: 7 * w, hd: -14, ua: [150, 150], fa: [170, 170], th: [60, 60], sh: [0, 0], gr, ft, el: [-0.4, 1, 0.6], kn: [0.35, 0.1, 1], wall: [B % (2 * CL.H), bz] };
+    } });
+  // Finger warm-up: feet stay on the floor; on = he leans his weight onto the board, off = arms down, resting
+  add('finger_hang', { root: 'hip', at: [96, 104], noClear: true, board: { x: 118, y: 21 }, footPitch: 0, period: 5000, cam: [-0.62, 0.12, 0.78], view: [46, -6, 100, 198], a: { t: 0 }, on: 1, k: 1, last: 0,
+    cycle(ph) {
+      const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; this.k += Math.max(-dt / 0.9, Math.min(dt / 0.9, this.on - this.k));
+      const k = sm5(this.k), k2 = sm5((this.k - 0.6) / 0.4), hy = 104 + 5 * k2 + 0.5 * Math.sin(2 * Math.PI * ph), hand = [], ft = [];
+      for (const i of [0, 1]) {
+        const sg = i ? -1 : 1, S = [0, -45], up = [this.board.x - 6 - 96, this.board.y - 4 - hy], a0 = 8 * Math.PI / 180, d1 = [up[0] - S[0], up[1] - S[1]], a1 = Math.atan2(d1[0], d1[1]), r = 50 + (Math.hypot(d1[0], d1[1]) - 50) * k, a = a0 + (a1 - a0) * k; // the arm swings up in front
+        hand[i] = [S[0] + r * Math.sin(a), S[1] + r * Math.cos(a), sg * (25 - 8 * k)]; ft[i] = [-2, FL - 5.5 - hy, sg * 11];
+      }
+      return { t: 1, hd: -10 * k, at: [96, hy], ua: [90, 90], fa: [90, 90], th: [10, 10], sh: [-10, -10], gr: hand, ft, el: [0.1, 0.6, 0.8], kn: [1, 0, 0.15] };
+    } });
 })();

@@ -83,9 +83,9 @@
   function setLine(ex, it) {
     const s = it.sets.find((x) => !x.warm) || it.sets[0];
     const n = it.sets.filter((x) => !x.warm).length;
-    if (ex.unit === 'lb') return n + ' sets of ' + s.r + eachSide(ex) + ' at ' + fmtW(s.w) + ' lb';
+    if (ex.unit === 'lb') return n + ' sets of <b class="rp">' + s.r + '</b>' + eachSide(ex) + ' at ' + fmtW(s.w) + ' lb';
     if (ex.unit === 'sec') return n + ' rounds of ' + s.r + ' sec' + eachSide(ex);
-    return n + ' sets of ' + s.r + ' reps' + eachSide(ex);
+    return n + ' sets of <b class="rp">' + s.r + ' reps</b>' + eachSide(ex);
   }
   function thumb(id, cls) {
     const inf = info(id);
@@ -140,6 +140,7 @@
     flame: '<svg class="fill" viewBox="0 0 24 24"><path d="M12 2c.6 3.6 4.9 5.6 4.9 11.1A4.9 4.9 0 0 1 12 18a4.9 4.9 0 0 1-4.9-4.9c0-2.7 1.6-4 1.9-6.4 1.4 1 2.1 2.6 2.1 4.1 1.2-2 1.6-5.6.9-8.8zM12 22a3 3 0 0 1-3-3c0-1.8 1.6-2.6 2-4.2 1.9 1.2 4 2.4 4 4.2a3 3 0 0 1-3 3z"/></svg>',
     bolt: '<svg class="fill" viewBox="0 0 24 24"><path d="M13.5 2L4 14h7l-1.5 8L19 10h-7l1.5-8z"/></svg>',
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    climb: '<svg viewBox="0 0 24 24"><path d="M20 2v20M20 7h-3.5M20 14h-3.5M20 19h-3M16 7l-4.5 3.5L10 16l3.5 1.5L15 21M11.5 10.5L7 9M10 16l-3.5 4"/><circle cx="10.5" cy="6" r="2"/></svg>',
     bench: '<svg viewBox="0 0 24 24"><path d="M2 9h20M5 6v6M19 6v6M3.5 7.5v3M20.5 7.5v3M7 15h10M9 15v4M15 15v4"/></svg>',
   };
   // Add-on cards: pick any on top of your plan. New add-ons only need an entry in ADDONS (data.js).
@@ -270,12 +271,12 @@
     const c = E.comeback();
     if (!c) {
       const z = E.easing();
-      return z && plan.schemeName !== 'Deload' ? `<div class="ease-note"><b>Easing back in.</b> Workout ${z.of - z.left + 1} of ${z.of}: one less set per lift${z.scale < 1 ? ', a bit lighter' : ', no weight jumps'}.</div>` : '';
+      return z && plan.schemeName !== 'Deload' ? `<div class="ease-note"><b>Easing back in.</b> Workout ${z.of - z.left + 1} of ${z.of}: one less set per lift${z.scale < 1 ? ', a bit lighter' : ', nothing harder than last time'}.</div>` : '';
     }
     const off = c.days < 14 ? c.days + ' days' : c.days < 60 ? Math.floor(c.days / 7) + ' weeks' : Math.floor(c.days / 30) + ' months';
     const where = c.long ? `Start ${c.rested ? 'a new' : 'this'} block at Base, with weights about ${Math.round((1 - c.scale) * 100)}% lighter.` : c.rested ? 'Your time off counts as the easy Deload week, so a new block starts at Base.' : `Pick up at ${c.name}${c.name === c.was ? ', right where you left off' : ', the next week in your plan'}.`;
     return `<div class="back-card"><h2>Welcome back</h2><p><b>${off} off.</b> ${c.long ? 'It comes back much faster than it took to build.' : 'You’ve kept nearly all your strength.'} ${where}</p>
-      <p>Your first ${c.workouts} workouts have one less set per lift, so you’re not too sore.${Object.keys(ADDONS).filter((k) => E.S.addons && E.S.addons[k] && !E.addonBlocked(k)).map((k) => ` ${esc(ADDONS[k].name)} eases back in the same way.`).join('')}</p>
+      <p>Your first ${c.workouts} workouts have one less set per lift, so you’re not too sore.${Object.keys(ADDONS).filter((k) => k !== 'climb' && E.S.addons && E.S.addons[k] && !E.addonBlocked(k)).map((k) => ` ${esc(ADDONS[k].name)} eases back in the same way.`).join('')}</p>
       <button class="btn-main" data-act="backgo">${c.long || c.rested ? 'Start at Base' : 'Pick up at ' + c.name}</button>
       <div class="back-row"><button class="btn-link" data-act="backskip">Keep my plan as is</button><button class="btn-link" data-act="backwhy">Why?</button></div></div>`;
   }
@@ -305,7 +306,7 @@
         <div class="kicker">${nm ? esc(nm) + ', ' : ''}${fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' })}</div>
         <h1 class="day-title">${esc(day.name)}</h1>
       </div><div class="top-side">${planPill(myPlan())}<button class="lib-btn" data-act="openlib" aria-label="All exercises"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Exercises</span></button></div></div>
-      <div class="block-box" data-act="weeksheet" role="button" tabindex="0" aria-label="Week ${plan.week + 1} of 4, ${plan.schemeName}. Change week"><div class="block-top"><span class="wk-now">Block ${plan.block + 1} · Week ${plan.week + 1} of 4<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></span><span>~${plan.estMin} min · ${plan.items.length} exercises${day.circuit ? ' · circuit' : ''}</span></div>
+      <div class="block-box" data-act="weeksheet" role="button" tabindex="0" aria-label="Week ${plan.week + 1} of 4, ${plan.schemeName}. Change week"><div class="block-top"><span class="wk-now">Block ${plan.block + 1} · Week ${plan.week + 1} of 4<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></span><span>~${plan.estMin} min · ${plan.items.length} exercises${day.circuit ? ' · circuit' : ''}${E.climbState() === 'due' ? '<br>+ 30 min climbing' : ''}</span></div>
       ${blockBar(plan.week)}</div>
       ${backCard(plan)}
       ${addonBanner(plan)}
@@ -313,6 +314,7 @@
       ${stepCard()}
       ${order.length > 1 ? dayPicker(order, plan.day) : ''}
       ${plan.items.map((it, i) => previewCard(it, i)).join('')}
+      ${climbCard()}
       ${E.comeback() ? '' /* answer the welcome-back card first */ : '<div class="cta-dock"><button class="btn-main" data-act="start">Start workout</button></div>'}`;
   }
   const ROLE = { heavy: 'Heavy', speed: 'Speed', weak: 'Weak point', size: 'Size' };
@@ -344,6 +346,73 @@
     </div>${note ? `<div class="ex-note"><span>📝</span><span>${esc(note)}</span></div>` : ''}</div>`;
   }
 
+
+  // ---------------- v4.16 Climb Time: the card, and the full-screen finger board and climbing timer ----------------
+  const climbLogged = (date) => E.S.climbs.filter((c) => dkey(new Date(c.date)) === dkey(new Date(date)));
+  function climbCard() {
+    const st = E.climbState(), a = ADDONS.climb;
+    if (st === 'off') return '';
+    const head = (t, s) => `<div class="cl-top"><span class="ad-ic">${SU_IC.climb}</span><span><b>${t}</b><small>${s}</small></span></div>`;
+    const wrap = (h, cls) => `<div class="cl-card ${cls || ''}" data-key="climb" style="--a1:${a.c1};--a2:${a.c2}">${h}</div>`;
+    if (st === 'open') return wrap(head(E.S.climb.phase === 'finger' ? 'Finger warm-up paused' : 'Climbing paused', E.S.climb.phase === 'finger' ? 'Pick up where you stopped.' : mmss((E.climbLen() - E.climbMs()) / 1000) + ' left') + `<button class="btn-main" data-act="climbopen">Keep going</button><button class="btn-link" data-act="climbstop">End it here</button>`);
+    if (st === 'done') return wrap(head(`Climbed ${E.climbedToday().mins} min`, 'Nice. Your next gym day is lifting only.'), 'quiet');
+    if (st === 'skip') return wrap(head('Climbing skipped today', 'It’s back in two gym days.') + '<button class="btn-link" data-act="climbskip" data-v="0">Undo</button>', 'quiet');
+    if (st === 'rest') return wrap(head('No climbing today', 'It’s on your next gym day.') + '<button class="btn-link" data-act="climbgo">Climb today anyway</button>', 'quiet');
+    const sore = ['elbow', 'wrist', 'shoulder'].filter((j) => E.S.joints[j] === 'sore').map((j) => JOINTS.find((x) => x.id === j).name.toLowerCase()), no = E.addonBlocked('climb');
+    return wrap(head('Climb after your last lift', '5 min finger warm-up, then 25 min climbing') + (no ? `<p class="cl-warn">${esc(no)}</p>` : sore.length ? `<p class="cl-warn">Your ${esc(sore.join(' and '))} are marked sore. Go lighter on the board, keep a slight bend in your arms, and stop if it hurts.</p>` : '')
+      + `<button class="btn-main" data-act="climbgo">Start finger warm-up</button><div class="back-row"><button class="btn-link" data-act="climbskip" data-v="1">Skip today</button><button class="btn-link" data-act="climbinfo">Why this way?</button></div>`);
+  }
+  let clEl = null, clStep = -1, clFig = '';
+  function openClimb() {
+    if (!E.S.climb) return;
+    if (ui.detail) closeDetail();
+    E.climbLook(true); unlockAudio(); keepAwake(); timerEl.innerHTML = ''; app.classList.remove('has-timer');
+    if (!clEl) { clEl = document.createElement('div'); clEl.id = 'climb'; clEl.setAttribute('role', 'dialog'); clEl.setAttribute('aria-modal', 'true'); clEl.setAttribute('aria-label', 'Climb Time'); document.body.append(clEl); document.documentElement.style.overflow = 'hidden'; }
+    clFig = ''; clStep = -1; drawClimb();
+  }
+  function hideClimb() { if (clEl) { clEl.remove(); clEl = null; document.documentElement.style.overflow = ''; } render(); }
+  function drawClimb() { // the frame; climbTick fills in the numbers
+    const c = E.S.climb, finger = c.phase === 'finger', want = finger ? 'finger_hang' : 'boulder_climb';
+    if (clFig !== want) {
+      clEl.innerHTML = '<div class="cl-stage"></div><button class="dv-x cl-x" data-act="climbhide" aria-label="Pause and go back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="cl-panel"></div>';
+      clFig = want; if (window.Figure3D) Figure3D.mount(clEl.querySelector('.cl-stage'), want);
+    }
+    const over = E.climbMs() >= E.climbLen();
+    clEl.querySelector('.cl-panel').innerHTML = `<div class="cl-step" aria-live="polite"></div><div class="cl-time"></div><div class="cl-how"></div>${finger ? `<div class="cl-dots">${'<i></i>'.repeat(8)}</div>` : '<div class="cl-bar"><i></i></div>'}
+      ${over ? (finger ? '<button class="btn-main" data-act="climbphase">Start climbing, 25 min</button>' : '<button class="btn-main" data-act="climbstop">Done</button><button class="btn-link" data-act="climbmore">5 more minutes</button>')
+        : `<div class="cl-btns"><button class="btn-quiet" data-act="climbpause">${c.pausedAt ? 'Resume' : 'Pause'}</button><button class="btn-quiet" data-act="${finger ? 'climbphase' : 'climbstop'}">${finger ? 'Skip to climbing' : 'End early'}</button></div>`}`;
+    clEl.dataset.over = over ? 1 : ''; clStep = -1; climbTick();
+  }
+  function climbTone(f, n) { // short cues: high = pull, low = let go
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    for (let i = 0; i < (n || 1); i++) { const o = audioCtx.createOscillator(), g = audioCtx.createGain(), at = audioCtx.currentTime + i * 0.2; o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.4, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16); o.start(at); o.stop(at + 0.18); }
+  }
+  const setT = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
+  function climbTick() {
+    const c = E.S && E.S.climb; if (!c || !clEl) return;
+    Figure.defs.boulder_climb.still = !!c.pausedAt;
+    const ms = E.climbMs(), len = E.climbLen(), over = ms >= len, q = (s) => clEl.querySelector(s), hang = Figure.defs.finger_hang;
+    if (over && !clEl.dataset.over) { if (c.phase === 'finger') { c.fingers = true; E.save(); } drawClimb(); if (ms - len < 30000) beep(); return; }
+    if (c.phase === 'finger') {
+      let t = ms / 1000, i = 0; while (i < FINGERS.length - 1 && t >= FINGERS[i].secs) t -= FINGERS[i++].secs;
+      const s = FINGERS[i];
+      if (over) { hang.on = 0; setT(q('.cl-step'), 'Fingers are warm'); setT(q('.cl-time'), 'Go climb'); setT(q('.cl-how'), 'Walk to the wall, then start the timer.'); clEl.classList.remove('pull'); clEl.querySelectorAll('.cl-dots i').forEach((d) => (d.className = 'on')); return; }
+      setT(q('.cl-time'), String(Math.max(1, Math.ceil(s.secs - t))));
+      if (i !== clStep) {
+        const first = clStep < 0; clStep = i; hang.on = s.pull && !c.pausedAt ? 1 : 0;
+        setT(q('.cl-step'), s.pull ? 'Pull ' + s.pull + ' of 8: ' + s.name.toLowerCase() : s.name); setT(q('.cl-how'), s.pull ? s.how + ' About 4 out of 10 effort.' : s.how);
+        clEl.classList.toggle('pull', !!s.pull); clEl.querySelectorAll('.cl-dots i').forEach((d, k) => (d.className = k + 1 < (s.pull || s.rest + 1 || 0) ? 'on' : k + 1 === s.pull ? 'now' : ''));
+        if (!first && !c.pausedAt) { climbTone(s.pull ? 1180 : 620, s.pull ? 2 : 1); if (navigator.vibrate) navigator.vibrate(s.pull ? [120, 60, 120] : 160); }
+      }
+    } else {
+      clEl.classList.remove('pull');
+      const left = (len - ms) / 1000, m = ms / 60000;
+      setT(q('.cl-time'), over ? 'Time' : mmss(Math.ceil(left))); q('.cl-bar i').style.transform = `scaleX(${Math.min(1, ms / len).toFixed(4)})`;
+      setT(q('.cl-step'), c.pausedAt ? 'Paused' : over ? c.mins + ' minutes done' : m < 5 ? 'Easy climbs first' : left < 180 ? 'Last few minutes' : 'Climb');
+      setT(q('.cl-how'), over ? 'Shake out your hands and forearms.' : m < 5 ? 'Big holds, well below your limit.' : left < 180 ? 'Finish on something easy.' : 'Rest a minute or two between climbs. Stop if a finger or elbow hurts.');
+    }
+  }
+
   // ---------------- today: session ----------------
   function renderSession() {
     const c = E.S.current;
@@ -353,10 +422,11 @@
       <div class="top"><div>
         <button class="kicker wk-now" data-act="weeksheet" aria-label="${E.schemeFor(c.week).name} week. Change week">${E.schemeFor(c.week).name} week<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
         <h1 class="day-title">${esc(day.name)}</h1>
-      </div><div class="top-r top-run"><button class="lib-btn" data-act="openlib" aria-label="All exercises"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Exercises</span></button><div class="elapsed" id="elapsed">${mmss((Date.now() - new Date(c.startedAt)) / 1000)}</div></div></div>
+      </div><div class="top-r top-run"><button class="lib-btn" data-act="openlib" aria-label="All exercises"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Exercises</span></button><div class="elapsed" id="elapsed">${mmss(E.workoutMs() / 1000)}</div></div></div>
       <div id="pace">${paceBar()}</div>
       ${c.items.map((it, i) => sessionCard(it, i)).join('')}
       <button class="btn-quiet" data-act="addex">Add an exercise</button>
+      ${climbCard()}
       <button class="${allDone ? 'btn-main' : 'btn-quiet'}" data-act="finish">Finish workout</button>
       <button class="btn-quiet btn-danger" data-act="discard">Discard workout</button>`;
   }
@@ -414,17 +484,37 @@
     if (ex.eq.includes('cable')) out.push({ k: 'all', n: 'All cables', ids: all.filter((e) => e.eq.includes('cable')).map((e) => e.id) });
     return out;
   }
+  // Every cable lift at once: Settings > Equipment > Cable machine, or one tap when your logged weights give the steps away.
+  const CABLE_TOP = { 10: 200, 11: 198, 12.5: 200, 15: 300 };
+  const cableLifts = () => Object.values(E.EX).filter((e) => e.eq.includes('cable') && E.canMachine(e));
+  function cableNow() { // the list every cable lift shares, null = 5 lb steps, 'mixed' = some have their own
+    const a = cableLifts().map((e) => JSON.stringify(E.machineList(e)));
+    return a.every((x) => x === a[0]) ? JSON.parse(a[0] || 'null') : 'mixed';
+  }
+  const evenStep = (L) => (Array.isArray(L) && L.length > 1 && L.every((w, k) => Math.abs(w - L[0] * (k + 1)) < 0.06) ? L[0] : null);
+  function cableCard() {
+    const L = cableNow(), st = L ? evenStep(L) : 5, own = L && !CABLE_TOP[st];
+    return `<div class="lbl" style="margin:16px 4px 8px">Cable machine</div><div class="card"><div class="sub" style="margin-bottom:10px">How much does each plate add? Every cable lift will only use weights your machine has.</div>
+      <div class="chips">${[5, 10, 11, 12.5, 15].map((k) => `<button class="chip ${st === k ? 'on' : ''}" data-act="cablestep" data-k="${k}">${k} lb</button>`).join('')}<button class="chip ${own ? 'on' : ''}" data-act="cableown">Other</button></div>
+      ${L === 'mixed' ? '<div class="sub" style="margin-top:10px">Some lifts have their own weights. Picking one here changes them all.</div>' : L ? `<div class="rack-line" style="margin-top:12px"><b>${machineText(L)}</b><button class="btn-link" style="margin:0" data-act="cableown">Change</button></div><div class="sub">Using both sides? Log the weight on one side.</div>` : ''}</div>`;
+  }
+  function oddSteps() { // 22, 66 and 198 logged on cables: that stack goes up by 11
+    const W = new Set(), add = (it) => { const x = E.exInfo(it.ex); if (x && x.eq && x.eq.includes('cable')) it.sets.forEach((s) => { if (s.w && s.done && !s.warm) W.add(s.w); }); };
+    E.S.history.slice(-15).forEach((h) => h.entries.forEach(add)); if (E.S.current) E.S.current.items.forEach(add);
+    for (const step of [11, 12.5]) { const hit = [...W].filter((w) => w % step === 0 && w % 5).sort((a, b) => a - b); if (hit.length > 1) return { step, hit }; }
+    return null;
+  }
   function machineLine(ex) {
     if (!E.canMachine(ex)) return '';
-    const L = E.machineList(ex);
-    return `<button class="mach" data-act="machine" data-ex="${ex.id}"><span>${L ? 'Machine: ' + machineText(L) : 'Machine weights don’t match?'}</span><em>${L ? 'Change' : 'Set them'}</em></button>`;
+    const L = E.machineList(ex), odd = !L && ex.eq.includes('cable') ? oddSteps() : null;
+    return `${odd ? `<div class="mach-tip"><span><b>Does your cable machine go up by ${odd.step} lb?</b> You’ve logged ${odd.hit.slice(0, 3).join(', ')} lb.</span><button class="chip on" data-act="cablestep" data-k="${odd.step}">Yes, use ${odd.step}s</button></div>` : ''}<button class="mach" data-act="machine" data-ex="${ex.id}"><span>${L ? 'Machine: ' + machineText(L) : 'Machine weights don’t match?'}</span><em>${L ? 'Change' : 'Set them'}</em></button>`;
   }
-  function machineSheet(id) {
+  function machineSheet(id, scope) {
     const ex = E.exInfo(id), L = E.machineList(ex), sc = machineScopes(ex);
     const list = L || (ex.eq.includes('legpress') ? stackList(50, 10, 600) : stackList(10, 10, 200)); // leg presses are plate-loaded and go much heavier
     const gaps = {}; list.slice(1).forEach((w, k) => { const g = +(w - list[k]).toFixed(1); gaps[g] = (gaps[g] || 0) + 1; });
     const step = Object.keys(gaps).sort((a, b) => gaps[b] - gaps[a])[0] || 10;
-    ui.mach = { id, scope: sc.some((x) => x.k === 'pd') ? 'pd' : 'one' };
+    ui.mach = { id, scope: scope || (sc.some((x) => x.k === 'pd') ? 'pd' : 'one') };
     const f = (i, n, v) => `<label>${n}<input id="mc-${i}" inputmode="decimal" value="${v}"></label>`;
     sheet(`<h3>Your machine’s weights</h3><p>The app will only use these. At the heaviest, it adds reps instead.</p>
       <div class="mc-f">${f('lo', 'Lightest', fmtW(list[0]))}${f('st', 'Goes up by', step)}${f('hi', 'Heaviest', fmtW(list[list.length - 1]))}</div>
@@ -437,6 +527,7 @@
   function machineSave(list) {
     const ids = machineScopes(E.exInfo(ui.mach.id)).find((x) => x.k === ui.mach.scope).ids;
     E.setMachine(ids, list);
+    if (!list && !E.S.current) ui.plan = null; // back to 5s: work today’s weights out again
     // today's unfinished sets move to the nearest weight the machine has
     if (list) for (const it of curPlan().items) if (ids.includes(it.ex)) for (const s of it.sets) if (!s.done) s.w = E.roundW(s.w, E.exInfo(it.ex));
     E.save(); closeSheet(); render();
@@ -451,6 +542,18 @@
   function stickAsk() {
     const cur = E.S.sticking && E.S.sticking.where;
     return `<div class="stick"><div class="bc-h">Where did the bar slow down?</div><div class="seg-row">${[['bottom', 'Off chest'], ['mid', 'Middle'], ['top', 'Lockout'], ['smooth', 'Smooth']].map(([k, l]) => `<button class="${(cur || 'smooth') === k && E.S.sticking ? 'on' : ''}" data-act="stick" data-k="${k}">${l}</button>`).join('')}</div></div>`;
+  }
+  // Asked on its own right after the last heavy set. It used to sit under the sets only, and answering "how many more" closed that page.
+  const stickDue = (it) => it.addon === 'bench' && it.heavy && !it.deload && !(E.S.sticking && new Date(E.S.sticking.date) >= new Date(E.S.current.startedAt));
+  function stickSheet(i) {
+    sheet(`<h3>Where did the bar slow down?</h3><p>On your hardest rep. Your next chest day adds a lift for that spot.</p>
+      ${[['bottom', 'Off the chest', 'The first few inches up'], ['mid', 'Middle', 'About halfway up'], ['top', 'Lockout', 'The last few inches'], ['smooth', 'Smooth', 'It never slowed down']].map(([k, l, d]) => `<button class="row-btn" data-act="stickpick" data-i="${i}" data-k="${k}"><span>${l}<small>${d}</small></span></button>`).join('')}
+      <button class="btn-link" data-act="stickpick" data-i="${i}" data-k="">Skip</button>`);
+  }
+  function nextUp(i) { // done with this lift: back to the list, with the next one in view
+    if (ui.detail) closeDetail(); else render();
+    const next = document.querySelector(`.ex[data-i="${i + 1}"]`);
+    if (next) setTimeout(() => next.scrollIntoView({ behavior: 'smooth', block: 'start' }), 280);
   }
   const canWarm = (it) => !it.sets.some((s) => s.warm || s.done);
   function addWarm(it) {
@@ -526,14 +629,29 @@
     ui.detail = null;
     render();
   }
+  // What to aim for on every set: the reps, and how many you should still have in you when you stop.
+  function goalBox(it, sch) {
+    const ex = E.exInfo(it.ex), s = it.sets.find((x) => !x.warm) || it.sets[0], n = s.tr || s.r;
+    const easy = sch.name === 'Deload' || it.deload, left = it.first && !easy ? 3 : it.rir != null ? it.rir : sch.rir;
+    const sore = Object.keys(ex.stress || {}).some((j) => ex.stress[j] && E.S.joints[j] && E.S.joints[j] !== 'ok');
+    let stop = `Stop with <b>${left} left</b>`, why = `You could still do ${left} more good rep${left === 1 ? '' : 's'}. Don’t go to failure.`;
+    if (ex.unit === 'sec') { stop = 'Hold it <b>steady</b>'; why = 'Stop early if your form slips.'; }
+    else if (ex.repWord) { stop = 'Walk <b>tall</b>'; why = 'Put the weight down before your grip or posture goes.'; }
+    else if (it.speed) { stop = 'Move it <b>fast</b>'; why = 'Light on purpose. Stop the set if the bar slows down.'; }
+    else if (easy) why = 'Easy on purpose, so your body can recover.';
+    else if (it.first) why = 'New lift, so learn the move first.';
+    else if (sore) why = 'Not to failure, and sooner if your sore joint hurts.';
+    else if (ex.kind === 'iso' && left > 1) why = 'On your last set, go until 1 is left. Not to failure.';
+    return `<div class="goal"><div class="goal-n"><b>${n}</b><span>${(ex.unit === 'sec' ? 'sec' : ex.repWord || 'reps') + eachSide(ex)}</span></div><div class="goal-t"><span>${stop}</span><small>${why}</small></div><button class="goal-i" data-act="failinfo" aria-label="Should I go to failure?">i</button></div>`;
+  }
   function coachLine(it) {
     const plan = curPlan();
     const sch = E.schemeFor(plan.week);
     const tips = {
-      Base: 'Smooth, controlled reps. Finish each set feeling like you had 2 more in you.',
-      Build: 'A bit more work this week. Last set should feel like 2 reps left.',
-      Strength: 'Heaviest week. Last set should feel like 1 more rep with control.',
-      Deload: 'Easy week so your body can recover. Light and crisp, nothing hard.',
+      Base: 'Smooth, controlled reps.',
+      Build: 'A bit more work this week.',
+      Strength: 'Your heaviest week.',
+      Deload: 'Light and crisp, nothing hard.',
     };
     const sess = E.sessionsFor(it.ex);
     const last = sess[sess.length - 1];
@@ -547,6 +665,7 @@
     }
     const ex = E.exInfo(it.ex);
     return `<div class="coach"><div class="coach-t">Week ${plan.week + 1} of 4: ${sch.name}</div><div class="coach-b">${tips[sch.name]}</div>
+      ${goalBox(it, sch)}
       ${last ? `<div class="trend">${ex.unit !== 'sec' ? `<span>Reps <b class="t ${reps === '↑' ? 'up' : ''}">${reps}</b></span>` : ''}${ex.unit === 'lb' ? `<span>Weight <b class="t ${weight === '↑' ? 'up' : ''}">${weight}</b></span>` : ''}<span class="sub">vs last time</span></div>` : `<div class="trend"><span class="sub">First time. Pick a weight that feels easy and learn the move.</span></div>`}</div>`;
   }
   function libSummary(id) {
@@ -804,9 +923,10 @@
   }
   function tick() {
     if (!E.S) return;
+    if (clEl) { climbTick(); return; }
     const c = E.S.current;
     const el = $('#elapsed');
-    if (c && el) el.textContent = mmss((Date.now() - new Date(c.startedAt)) / 1000);
+    if (c && el) el.textContent = mmss(E.workoutMs() / 1000);
     const pb = $('#pace');
     if (c && pb) {
       const h = paceBar();
@@ -836,7 +956,7 @@
 
   let wakeLock = null;
   async function keepAwake() {
-    if (!E.S || !E.S.current || !('wakeLock' in navigator)) return;
+    if (!E.S || !(E.S.current || clEl) || !('wakeLock' in navigator)) return;
     try { if (!wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => (wakeLock = null)); } } catch (e) {}
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); tick(); } });
@@ -907,6 +1027,22 @@
         <li>Bodyweight and timed moves use your best reps or seconds instead.</li>
       </ol>
       <p>Press and hold any chart to see the exact value on a date.</p>`,
+    climb: `<h3>Why climb this way?</h3>
+      <ol class="steps-list">
+        <li><b>Light pulls, feet on the floor.</b> 10 seconds on, 20 off comes from a finger routine that was compared with all-out hangs in a 2024 study of climbers’ training logs. Finger strength went up about the same with both. The study looked at training, not warm-ups, and people picked their own routine, so it’s a good sign, not proof.</li>
+        <li><b>Open hand first, half crimp last, never a full crimp.</b> Finger injuries usually happen when you crimp very hard.</li>
+        <li><b>Easy climbs first.</b> The board only wakes up your fingers. The first 5 minutes on the wall finish the warm-up.</li>
+        <li><b>After your lifts.</b> Your main goal here is lifting, so that gets your fresh energy. If climbing matters more to you some day, do it first.</li>
+      </ol>
+      <p>The 5 minutes, the 25 minutes and the grips are our picks for someone newer to finger boards. Climbing isn’t in your calorie estimate.</p>`,
+    failure: `<h3>Should I go to failure?</h3>
+      <p>No. Get close, then stop. “2 left” means you could have done 2 more good reps.</p>
+      <ol class="steps-list">
+        <li><b>For strength:</b> stopping a few reps short works about as well as going all the way (2024 review).</li>
+        <li><b>For size:</b> ending closer to failure helps a bit, so small-muscle lifts push the last set until 1 is left.</li>
+        <li><b>Why not all the way?</b> Reviews found no clear gain from it, and it’s harder to recover from and rougher on sore joints.</li>
+        <li><b>Too easy or too hard?</b> If you end up with more left than it says, add weight. If you can’t hit the reps, take some off.</li>
+      </ol>`,
     method: `<h3>How your plan works</h3>
       <p>Standard, well-tested strength training methods, set up as a strength and muscle hybrid (mostly 8 to 12 reps).</p>
       <ol class="steps-list">
@@ -970,6 +1106,7 @@
       ${(() => { const k = E.kcalFor(h), v = h.kcal || (k && k.kcal);
         return v ? `<button class="card kcal-card" data-act="kcalinfo"><span class="kcal-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.6 1.4-4 2.6-5.4.3 1.6 1 2.6 2.2 3C11.4 8 11.2 5.4 12 3z"/></svg></span><span><b>≈ ${v.toLocaleString()} kcal</b><small>Estimated burn. Tap to see how it’s worked out.</small></span></button>`
           : `<button class="card kcal-card off" data-act="kcalgo"><span class="kcal-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.6 1.4-4 2.6-5.4.3 1.6 1 2.6 2.2 3C11.4 8 11.2 5.4 12 3z"/></svg></span><span><b>Calories burned</b><small>Add your body weight in the Body tab to see an estimate.</small></span></button>`; })()}
+      ${['due', 'open', 'done'].includes(E.climbState()) && dkey(new Date(h.date)) === dkey(new Date()) ? climbCard() : ''}
       <h2>${recs.length ? 'Personal records' : 'Achievements'}</h2>
       <div class="card">${recs.length ? recs.map((r) => `<div class="ach"><span class="ach-ic">★</span><div><b>${esc(E.exInfo(r.ex).name)}</b><small>${esc(r.what)}: ${esc(r.val)}</small></div></div>`).join('') : ''}
         <div class="ach"><span class="ach-ic dim">✓</span><div><b>${h.entries.length} exercises, ${reps.toLocaleString()} reps</b><small>${recs.length ? 'Nice work.' : 'No records this time. Consistency is what builds it.'}</small></div></div></div>
@@ -981,10 +1118,11 @@
 
   // ---------------- log ----------------
   function renderLog() {
-    const H = E.S.history.slice().reverse();
+    const lone = E.S.climbs.filter((c) => !E.S.history.some((h) => dkey(new Date(h.date)) === dkey(new Date(c.date)))); // climbed on a day without a workout: its own card
+    const H = E.S.history.concat(lone).sort((a, b) => new Date(b.date) - new Date(a.date));
     app.innerHTML = `<div class="top"><div><div class="kicker">${E.S.history.length} workouts</div><h1>Log</h1></div></div>
       ${monthCal()}
-      ${H.length ? H.map(logCard).join('') : '<div class="empty">Finished workouts show up here.</div>'}`;
+      ${H.length ? H.map((h) => (h.entries ? logCard(h) : `<div class="card"><div class="log-date"><span>${fmtDate(h.date)}, ${fmtTime(h.date)}</span><span>${h.mins} min</span></div><div class="log-title">Bouldering</div><button class="btn-link" style="margin:8px 0 0;padding-left:0" data-act="climbdel" data-k="${esc(h.date)}">Delete</button></div>`)).join('') : '<div class="empty">Finished workouts show up here.</div>'}`;
   }
   // v3.9: one calendar month at a time, a dot under each day you worked out
   const dkey = (d) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
@@ -994,6 +1132,7 @@
     const y = m0.getFullYear(), m = m0.getMonth(), days = new Date(y, m + 1, 0).getDate();
     const byDay = {};
     E.S.history.forEach((h) => { const k = dkey(new Date(h.date)); (byDay[k] = byDay[k] || []).push(h.id); });
+    E.S.climbs.forEach((c) => { const k = dkey(new Date(c.date)); byDay[k] = byDay[k] || []; });
     const cells = [];
     for (let k = 0; k < m0.getDay(); k++) cells.push('<span></span>');
     for (let d = 1; d <= days; d++) {
@@ -1003,7 +1142,8 @@
       cells.push(`<button class="cal-d ${ids ? 'on' : ''} ${today ? 'today' : ''} ${future ? 'fut' : ''} ${ui.calSel === key ? 'sel' : ''}" ${ids ? `data-act="calday" data-k="${key}"` : 'disabled'}><span>${d}</span><i></i></button>`);
     }
     const selH = ui.calSel ? E.S.history.filter((h) => dkey(new Date(h.date)) === ui.calSel) : [];
-    const peek = selH.length ? `<div class="cal-peek">${selH.map((h) => `<div class="cal-pk"><div class="cal-pk-t"><b>${esc(DAYS[h.day] ? DAYS[h.day].name : h.day)}</b><span>${fmtTime(h.date)}${h.minutes ? ' · ' + h.minutes + ' min' : ''}</span></div><small>${esc(h.entries.map((en) => E.exInfo(en.ex).name).join(', '))}</small></div>`).join('')}<div class="cal-hint">Tap the day again to jump to it</div></div>` : '';
+    const selC = ui.calSel ? climbLogged(new Date(ui.calSel.replace(/-/g, '/'))) : [];
+    const peek = selH.length || selC.length ? `<div class="cal-peek">${selH.map((h) => `<div class="cal-pk"><div class="cal-pk-t"><b>${esc(DAYS[h.day] ? DAYS[h.day].name : h.day)}</b><span>${fmtTime(h.date)}${h.minutes ? ' · ' + h.minutes + ' min' : ''}</span></div><small>${esc(h.entries.map((en) => E.exInfo(en.ex).name).join(', '))}</small></div>`).join('')}${selC.length ? `<div class="cal-pk"><div class="cal-pk-t"><b>Bouldering</b><span>${selC.reduce((a, c) => a + c.mins, 0)} min</span></div></div>` : ''}${selH.length ? '<div class="cal-hint">Tap the day again to jump to it</div>' : ''}</div>` : '';
     return `<div class="card cal">
       <div class="cal-top"><button class="cal-nav" data-act="calm" data-d="-1" aria-label="Previous month">‹</button><b>${m0.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b><button class="cal-nav" data-act="calm" data-d="1" aria-label="Next month" ${off >= 0 ? 'disabled' : ''}>›</button></div>
       <div class="cal-g cal-h">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w) => `<span>${w}</span>`).join('')}</div>
@@ -1022,10 +1162,11 @@
         <div class="stat"><div class="v">${sets}</div><div class="k">Sets</div></div>
         <div class="stat"><div class="v">${E.volume(h).toLocaleString()}</div><div class="k">Pounds lifted</div></div></div>
         ${(() => { const v = h.kcal || (E.kcalFor(h) || {}).kcal; return v ? `<div class="sub kcal-sub">≈ ${v.toLocaleString()} kcal burned (estimate)</div>` : ''; })()}
+        ${climbLogged(h.date).length && E.S.history.find((x) => dkey(new Date(x.date)) === dkey(new Date(h.date))) === h ? `<div class="sub cl-log">+ ${climbLogged(h.date).reduce((a, c) => a + c.mins, 0)} min bouldering</div>` : ''}
       ${h.records && h.records.length ? `<div class="rec">${h.records.length} new record${h.records.length > 1 ? 's' : ''}</div>` : ''}
       ${open ? `<div class="log-ex">${h.entries.map((en) => { const ex = E.exInfo(en.ex); return `<div><span>${esc(ex.name)}</span><span>${en.sets.map((s) => (ex.unit === 'lb' ? fmtW(s.w) + '×' + s.r : s.r + (ex.unit === 'sec' ? 's' : ''))).join(', ')}</span></div>`; }).join('')}
         ${(h.records || []).map((r) => `<div class="rec">${esc(E.exInfo(r.ex).name)}: ${esc(r.what)} ${esc(r.val)}</div>`).join('')}
-        <button class="btn-quiet btn-danger" data-act="dellog" data-id="${h.id}" style="margin-top:12px">Delete this workout</button></div>` : ''}
+        <button class="btn-quiet btn-danger" data-act="dellog" data-id="${h.id}" style="margin-top:12px">Delete this workout</button>${climbLogged(h.date).map((c) => `<button class="btn-quiet btn-danger" data-act="climbdel" data-k="${esc(c.date)}">Delete the ${c.mins} min climb</button>`).join('')}</div>` : ''}
     </div>`;
   }
 
@@ -1232,7 +1373,8 @@
       <div class="seg seg2"><button class="${pairs ? '' : 'on'}" data-act="dbmode" data-k="rack">Gym rack</button><button class="${pairs ? 'on' : ''}" data-act="dbmode" data-k="pairs">Only certain pairs</button></div>
       ${pairs ? `<div class="card"><div class="sub" style="margin-bottom:10px">Tap each pair you own (lb). Weights only go up through these.</div>${dbGrid(S.settings.dumbbells || [], 'dbown')}</div>`
         : `<div class="card"><div class="rack-line"><b>2.5 – 25 lb</b><span>in 2.5 lb steps</span></div><div class="rack-line"><b>30 – ${max} lb</b><span>in 5 lb steps</span></div>
-          <div class="lbl" style="margin-top:12px">Heaviest pair</div><div class="chips">${[50, 75, 100, 120, 150].map((m) => `<button class="chip ${max === m ? 'on' : ''}" data-act="rackmax" data-k="${m}">${m} lb</button>`).join('')}</div></div>`}`; })() : ''}</div>` : ''}</div>
+          <div class="lbl" style="margin-top:12px">Heaviest pair</div><div class="chips">${[50, 75, 100, 120, 150].map((m) => `<button class="chip ${max === m ? 'on' : ''}" data-act="rackmax" data-k="${m}">${m} lb</button>`).join('')}</div></div>`}`; })() : ''}
+      ${S.settings.equipment.cable ? cableCard() : ''}</div>` : ''}</div>
 
       <div class="dd step-set"><button class="dd-h" data-act="stepsw" role="switch" aria-checked="${!!P.stepGoal}"><span class="dd-ic">${DD_IC.steps}</span><span class="dd-t"><b>Step counter</b><small>${P.stepGoal ? 'On, ' + P.stepGoal.toLocaleString() + ' a day' : 'Off'}</small></span><span class="sw ${P.stepGoal ? 'on' : ''}"></span></button>
       ${P.stepGoal ? `<div class="dd-b dd-pad"><div class="lbl" style="margin-top:0">Daily goal</div><div class="chips">${[6000, 8000, 10000, 12000].map((n) => `<button class="chip ${P.stepGoal === n ? 'on' : ''}" data-act="stepgoal" data-k="${n}">${n.toLocaleString()}</button>`).join('')}</div></div>` : ''}</div>
@@ -1261,7 +1403,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.15.1</div>
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.16</div>
       <div class="sub" style="margin:6px 4px 0;color:var(--dim);font-size:12px;line-height:1.45">Muscle body adapted from <a href="https://github.com/Charleeh/ecorche" target="_blank" rel="noopener" style="color:inherit">Écorché</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener" style="color:inherit">CC BY-SA 4.0</a>. Based on BodyParts3D, © The Database Center for Life Science, CC BY 4.0, and Z-Anatomy by Gauthier Kervyn, CC BY-SA 4.0.</div>`;
       return;
     }
@@ -1359,8 +1501,19 @@
       case 'suunskip': s.skipChar = false; renderSetup(); break;
       case 'sudb': { const w = +el.dataset.v; s.dumbbells = s.dumbbells.includes(w) ? s.dumbbells.filter((x) => x !== w) : s.dumbbells.concat(w); renderSetup(); break; }
       case 'suaddon': s.addons[el.dataset.k] = !s.addons[el.dataset.k]; renderSetup(); break;
-      case 'addon': { const k = el.dataset.k; E.S.addons[k] = !E.S.addons[k]; E.save(); ui.plan = null; render(); toast(ADDONS[k].name + (E.S.addons[k] ? ' added to your plan' + (E.S.current ? '. It starts next workout' : '') : ' off. Back to the normal plan')); break; }
-      case 'stick': { E.setSticking(el.dataset.k); ui.plan = null; render(); const m = { bottom: 'Next chest day adds a deep chest press for the bottom.', mid: 'Next chest day adds overhead press for the middle.', top: 'Next chest day adds lockout work for the top.', smooth: 'Smooth. No weak-point lift next time.' }; toast(m[el.dataset.k]); break; }
+      case 'climbgo': E.climbStart('finger'); openClimb(); break;
+      case 'climbopen': E.climbPause(false); openClimb(); break;
+      case 'climbhide': E.climbPause(true); E.climbLook(false); hideClimb(); break;
+      case 'climbpause': E.climbPause(!E.S.climb.pausedAt); unlockAudio(); drawClimb(); break;
+      case 'climbphase': unlockAudio(); E.climbStart('climb'); openClimb(); break;
+      case 'climbmore': E.S.climb.start = Date.now() - E.climbLen(); E.S.climb.mins += 5; E.save(); drawClimb(); break;
+      case 'climbstop': { const early = E.climbMs() < E.climbLen(), m = E.climbEnd(); hideClimb(); if (wakeLock && !E.S.current) { wakeLock.release(); wakeLock = null; } toast(m ? m + ' min of climbing saved' : 'Climb ended. Nothing saved' + (early ? ' (under a minute)' : '')); break; }
+      case 'climbskip': E.S.climbSkip = el.dataset.v === '1' ? Date.now() : null; E.save(); render(); break;
+      case 'climbdel': if (confirm('Delete this climb from your log?')) { E.S.climbs = E.S.climbs.filter((x) => x.date !== el.dataset.k); E.save(); render(); } break;
+      case 'climbinfo': infoSheet('climb'); break;
+      case 'addon': { const k = el.dataset.k; E.S.addons[k] = !E.S.addons[k]; E.save(); ui.plan = null; render(); toast(ADDONS[k].name + (E.S.addons[k] ? ' added to your plan' + (E.S.current && k !== 'climb' ? '. It starts next workout' : '') : ' off. Back to the normal plan')); break; }
+      case 'stickpick': if (!el.dataset.k) { closeSheet(); nextUp(i); break; } // falls through
+      case 'stick': { E.setSticking(el.dataset.k); ui.plan = null; if (act === 'stickpick') { closeSheet(); nextUp(i); } else render(); const m = { bottom: 'Next chest day adds a deep chest press for the bottom.', mid: 'Next chest day adds overhead press for the middle.', top: 'Next chest day adds lockout work for the top.', smooth: 'Smooth. No weak-point lift next time.' }; toast(m[el.dataset.k]); break; }
       case 'sujoint': s.joints[el.dataset.k] = s.joints[el.dataset.k] ? null : 'sore'; renderSetup(); break;
       case 'sustart': {
         s.name = $('#su-name').value.trim();
@@ -1462,6 +1615,8 @@
       case 'warmup': addWarm(curPlan().items[ui.detail.i]); ui.detail.view = 'main'; renderDetail(); render(); break;
       case 'leftedit': leftSheet(i, true); break;
       case 'machine': machineSheet(el.dataset.ex); break;
+      case 'cableown': machineSheet(cableLifts()[0].id, 'all'); break;
+      case 'cablestep': { const k = +el.dataset.k; ui.mach = { id: cableLifts()[0].id, scope: 'all' }; machineSave(k === 5 ? null : stackList(k, k, CABLE_TOP[k])); break; }
       case 'machscope': ui.mach.scope = el.dataset.k; overlay.querySelectorAll('[data-act="machscope"]').forEach((b) => b.classList.toggle('on', b === el)); break;
       case 'machsave': { const L = parseWeights($('#mc-list').value); if (L.length < 2) { toast('Enter at least two weights'); break; } machineSave(L); break; }
       case 'machclear': machineSave(null); break;
@@ -1474,6 +1629,7 @@
       }
       case 'check': {
         const it = c.items[i], st = it.sets[j];
+        if (!st) { renderDetail(); break; } // that set was just removed
         st.done = !st.done;
         if (st.done && E.S.notes[it.ex] && !it.noted) { it.noted = true; toast('📝 ' + E.S.notes[it.ex], 4500); }
         if (st.done) {
@@ -1499,11 +1655,11 @@
       case 'leftpick': ui.leftVal = +el.dataset.k; overlay.querySelectorAll('.lft').forEach((b) => b.classList.toggle('on', b === el)); overlay.querySelector('[data-act="leftok"]').disabled = false; break;
       case 'leftok': {
         if (ui.leftVal == null) break;
-        c.items[i].left = ui.leftVal; E.save(); closeSheet();
+        c.items[i].left = ui.leftVal; E.save();
+        if (!ui.leftEdit && stickDue(c.items[i])) { stickSheet(i); break; }
+        closeSheet();
         if (ui.leftEdit) { ui.leftEdit = false; renderDetail(); render(); toast('Changed'); break; }
-        if (ui.detail) closeDetail(); else render();
-        const next = document.querySelector(`.ex[data-i="${i + 1}"]`);
-        if (next) setTimeout(() => next.scrollIntoView({ behavior: 'smooth', block: 'start' }), 280);
+        nextUp(i);
         break;
       }
       case 'treset': E.S.timer.endsAt = Date.now() + (E.S.timer.base || E.S.timer.total) * 1000; E.S.timer.total = E.S.timer.base || E.S.timer.total; E.S.timer.beeped = false; E.save(); tick(); break;
@@ -1568,6 +1724,7 @@
       case 'libg': ui.detail.g = el.dataset.k; renderDetail(); break;
       case 'libopen': ui.detail = { lib: el.dataset.ex, fromLib: { q: ui.detail.q, g: ui.detail.g, y: ($('#detail .detail') || {}).scrollTop || 0 }, view: 'main', tab: 0, q: '' }; renderDetail(); $('#detail .detail').scrollTop = 0; break;
       case 'libback': { const f = ui.detail.fromLib || { q: '', g: 'All' }; ui.detail = { library: true, view: 'library', q: f.q, g: f.g }; renderDetail(); const dl = $('#detail .detail'); if (dl && f.y) { dl.style.animation = 'none'; dl.scrollTop = f.y; } break; } // back to the list where you left it
+      case 'failinfo': infoSheet('failure'); break;
       case 'idxinfo': infoSheet('index'); break;
       case 'methodinfo': infoSheet('method'); break;
       case 'stdinfo': infoSheet('standards'); break;
@@ -1892,6 +2049,7 @@
   }
   keepAwake();
   render();
+  if (E.S && E.S.climb && E.S.climb.seen) openClimb(); // closed mid-climb: the timer kept going, so go straight back to it
   // A figure picture is ready: swap just that picture, not the whole page.
   window.addEventListener('figthumbs', (ev) => {
     document.querySelectorAll(`[data-th="${ev.detail}"]`).forEach((el) => { el.outerHTML = thumb(ev.detail, el.classList.contains('sm') ? 'thumb sm' : 'thumb'); });

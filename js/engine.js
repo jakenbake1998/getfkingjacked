@@ -19,7 +19,7 @@
       settings: { minutes: o.minutes || 45, equipment: eq, dumbbells: o.place === 'home' && o.dumbbells && o.dumbbells.length ? o.dumbbells.slice().sort((a, b) => a - b) : null },
       programStart: iso,
       joints, bans: {}, swaps: {}, painLog: [], custom: {}, notes: {}, rest: {}, steps: {}, weights: [], rotIdx: 0,
-      history: [], current: null, timer: null,
+      history: [], current: null, timer: null, addons: {}, climbs: [],
     };
   }
 
@@ -33,6 +33,7 @@
     s.custom = s.custom || {};
     s.machines = s.machines || {};
     s.weights = s.weights || [];
+    s.climbs = s.climbs || []; // v4.16: finished climbs: { date, mins, fingers }
     s.addons = s.addons || {}; // v4.2: plan add-ons, e.g. { bench: true } = Jeremy Chest
     // v4.3: new equipment starts off for existing phones. Dips used to need only the pull-up bar.
     EQUIPMENT.forEach((e) => { if (s.settings.equipment[e.id] === undefined) s.settings.equipment[e.id] = e.id === 'dip' ? !!s.settings.equipment.pullup : false; });
@@ -295,6 +296,13 @@
     }
     return null;
   }
+  // The hardest recent session (the last two), so an easy Deload week doesn't count as what you can do.
+  function bestRecent(id) {
+    const all = sessionsFor(id), since = S.longOff ? all.filter((h) => new Date(h.date) > new Date(S.longOff)) : [], two = (since.length ? since : all).slice(-2);
+    if (!two.length) return null;
+    const s = two.reduce((a, h) => (bestE1rm(h.sets) >= bestE1rm(a.sets) ? h : a)), top = Math.max(...s.sets.map((x) => x.w)), at = s.sets.filter((x) => x.w === top);
+    return { e: bestE1rm(s.sets), top, reps: Math.max(...at.map((x) => x.r)), low: Math.min(...at.map((x) => x.r)), hit: at.every((x) => x.r >= (x.tr || 0)) };
+  }
   function target(ex, scheme) {
     const t = baseTarget(ex, scheme);
     const en = lastEntry(ex.id);
@@ -303,8 +311,10 @@
     // Couldn't finish all the sets: plan what was done (at least 2) and hold the weight.
     if (en.planned && done < en.planned) { t.sets = Math.max(2, done); t.short = true; }
     if (ex.unit !== 'lb') return t;
+    if (t.base && (t.short || en.left === 0)) t.r = Math.max(t.base, t.r - 1); // nothing left last time: same reps again
     const lastTop = Math.max(...en.sets.map((s) => s.w || 0));
     if ((t.short || en.left === 0) && t.w > lastTop) { t.w = machineList(ex) ? roundW(lastTop, ex) : lastTop; t.maxed = false; }
+    if (t.base && !t.short && en.left >= 2) t.r = Math.min(t.most, t.r + en.left - 1); // plenty left: climb faster
     if (en.left == null || t.short || en.left === 0 || t.held) return t;
     if (en.left >= 3 && t.w >= lastTop && !ownedDumbbells(ex)) t.w = nudgeW(Math.max(t.w, nudgeW(lastTop, ex, 1)), ex, 1);
     else if (en.left === 2 && t.w <= lastTop && !ownedDumbbells(ex)) {
@@ -341,6 +351,8 @@
     let w = roundW(want, ex);
     // double progression: hit every planned rep last time at that weight → go up one step
     const lastTop = Math.max(...last.sets.map((s) => s.w));
+    // a cable stack with odd steps (22, 66): keep the weight you really used instead of the nearest 5
+    if (!machineList(ex) && canMachine(ex) && lastTop % 5 && Math.abs(w - lastTop) < 5) w = lastTop;
     const topSets = last.sets.filter((s) => s.w === lastTop);
     const hitAll = topSets.every((s) => s.r >= (s.tr || reps));
     let r = reps;
@@ -355,6 +367,13 @@
       const doneR = lastTop >= top ? (hitAll ? lastR + 1 : Math.min(...topSets.map((s) => s.r))) : 0;
       r = Math.min(Math.max(cap, reps), Math.max(reps, doneR, lastTop === top ? 0 : fit));
       return { w: top, r, held: true, maxed: hitAll && lastTop >= top && lastR >= cap };
+    }
+    // big steps on a small weight (22 to 33 lb is 50% more): add reps first, and only go up once you're strong enough for it
+    const b = mc && scheme.scale >= 1 ? bestRecent(ex.id) : null, next = b && b.top > 0 ? nudgeW(b.top, ex, 1) : 0;
+    if (next > b?.top * 1.15 && next * (1 + reps / 30) > b.e * 1.12 && (w >= b.top || (b.hit && reps <= b.reps))) {
+      const most = next > b.top * 1.3 ? 25 : 20;
+      if (b.hit && b.reps >= most) return { w: next, r: Math.min(reps, Math.max(6, Math.round((b.e / next - 1) * 30 - scheme.rir))), held: true };
+      return { w: b.top, r: Math.min(most, Math.max(reps, b.hit ? b.reps + 1 : b.low)), held: true, base: reps, most };
     }
     if (scheme.scale >= 1 && hitAll && reps >= (topSets[0].tr || reps) && w <= lastTop) {
       const up = nudgeW(lastTop, ex, 1);
@@ -391,7 +410,7 @@
   function timeCheck() {
     const c = S.current;
     if (!c) return null;
-    const gone = (Date.now() - new Date(c.startedAt)) / 1000;
+    const gone = workoutMs() / 1000;
     let left = 0;
     for (const it of c.items) {
       const n = it.sets.filter((x) => !x.done).length;
@@ -433,14 +452,18 @@
       const cut = done1 ? 1 : ez.scale; // the lighter weight is for a lift's first time back only, it doesn't stack
       if (en && ex.unit === 'lb') {
         const top = Math.max(...en.sets.filter((x) => !x.warm).map((x) => x.w || 0));
-        const w = Math.min(t.w, top > 0 ? top : t.w);
+        // fewer reps than last time: the weight that is just as hard, not last time's weight (135×10 is 145×5, not 135×5)
+        const did = en.sets.filter((x) => x.done && !x.warm && x.w === top && x.r > 0), lastR = did.length ? Math.min(...did.map((x) => x.r)) : 0;
+        const even = t.r < lastR ? roundW((top * (1 + lastR / 30)) / (1 + (t.r + scheme.rir) / 30), ex) : 0;
+        const w = Math.min(t.w, top > 0 ? Math.max(top, even) : t.w);
         t.w = cut < 1 ? roundW(w * cut, ex) : w;
+        if (t.held && lastR && t.w >= top) t.r = Math.max(t.base || 0, Math.min(t.r, lastR)); // no extra reps yet either
         if (cut < 1) t.maxed = false;
       } else if (en && cut < 1) t.r = Math.max(3, Math.round(t.r * cut));
     }
     const sets = [];
     for (let i = 0; i < n; i++) sets.push({ w: t.w, r: t.r, tr: t.r, done: false });
-    return { slot: slotIdx, ex: ex.id, rest: restFor(ex, scheme, dayType), first: !!t.first, maxed: !!t.maxed, sets };
+    return { slot: slotIdx, ex: ex.id, rir: scheme.rir, rest: restFor(ex, scheme, dayType), first: !!t.first, maxed: !!t.maxed, sets };
   }
 
   function candidates(dayType, slotIdx, exclude) {
@@ -468,7 +491,34 @@
     return null;
   }
   // Why an add-on can't run right now ('' = it can). Shown on its card so it never sits there doing nothing.
+  // ---- v4.16 Climb Time: every other gym day, on top of the workout ----
+  const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+  const climbedToday = () => S.climbs.find((c) => sameDay(c.date, Date.now())) || null;
+  // off = add-on not on; open = a session is running or paused; done / skip = today is settled; due = today is a climbing day; rest = the next gym day is
+  function climbState() {
+    if (S.climb) return 'open';
+    if (!S.addons.climb) return 'off';
+    if (climbedToday()) return 'done';
+    if (S.climbSkip && sameDay(S.climbSkip, Date.now())) return 'skip';
+    const w = S.current ? null : S.history.filter((h) => sameDay(h.date, Date.now()) && h.climbDay != null).pop(); // workout already saved today: its turn still counts
+    return (w ? w.climbDay : S.climbNext !== false) ? 'due' : 'rest';
+  }
+  const climbMs = (t) => (S.climb ? (S.climb.pausedAt || t || Date.now()) - S.climb.start : 0);
+  const climbLen = () => (S.climb.phase === 'finger' ? window.FINGERS.reduce((a, x) => a + x.secs, 0) : S.climb.mins * 60) * 1000;
+  function climbStart(phase) { S.climb = { phase: phase || 'finger', start: Date.now(), pausedAt: null, mins: 25, fingers: !!(S.climb && S.climb.fingers), date: (S.climb && S.climb.date) || new Date().toISOString(), seen: (S.climb && S.climb.seen) || Date.now() }; S.timer = null; save(); }
+  function climbPause(on) { const c = S.climb; if (!c || !!c.pausedAt === on) return; if (on) c.pausedAt = Date.now(); else { c.start += Date.now() - c.pausedAt; c.pausedAt = null; } save(); }
+  // time on the climbing screen isn't lifting time: keep it out of the workout clock and the calories
+  function climbLook(on) { const c = S.climb; if (!c) return; if (on) c.seen = c.seen || Date.now(); else if (c.seen) { if (S.current) S.current.away = (S.current.away || 0) + Math.max(0, Date.now() - Math.max(c.seen, +new Date(S.current.startedAt))); c.seen = null; } save(); }
+  function climbEnd() { // saves what was climbed; under a minute isn't logged
+    const c = S.climb; if (!c) return 0;
+    const mins = c.phase === 'climb' ? Math.round(Math.min(climbMs(), climbLen()) / 60000) : 0;
+    climbLook(false);
+    if (mins >= 1) { S.climbs.push({ date: c.date, mins, fingers: c.fingers }); S.climbNext = false; }
+    S.climb = null; save(); return mins;
+  }
+  const workoutMs = () => (S.current ? Math.max(0, Date.now() - new Date(S.current.startedAt) - (S.current.away || 0) - (S.climb && S.climb.seen ? Date.now() - Math.max(S.climb.seen, +new Date(S.current.startedAt)) : 0)) : 0);
   function addonBlocked(k) {
+    if (k === 'climb') { const j = ['elbow', 'wrist', 'shoulder'].filter((x) => S.joints[x] === 'injured'); return j.length ? 'You marked your ' + j.map((x) => ({ elbow: 'elbows', wrist: 'wrists', shoulder: 'shoulders' }[x])).join(' and ') + ' as injured. Climbing loads those hard, so hold off until they’re better.' : ''; }
     if (k !== 'bench') return '';
     if (!['bb_bench', 'smith_bench', 'db_bench'].some((id) => EX[id] && allowed(EX[id]))) return 'Not running: it needs a bench plus a barbell, Smith machine or dumbbells (Equipment below), and a shoulder and elbow that are OK to press.';
     return '';
@@ -700,12 +750,13 @@
       const prev = S.rest[it.ex] || it.rest;
       S.rest[it.ex] = Math.max(15, Math.min(prev, Math.round((prev * 0.4 + avg * 0.6) / 5) * 5));
     });
-    const minutes = Math.round((Date.now() - new Date(c.startedAt)) / 60000);
+    const minutes = Math.round(workoutMs() / 60000);
     let rec = null;
     if (entries.length) {
       rec = { id: 'w' + Date.now(), date: c.startedAt, day: c.day, minutes, entries };
       rec.records = recordsIn(rec);
       const k = kcalFor(rec); if (k) { rec.kcal = k.kcal; rec.kcalMeta = { mins: k.mins, met: k.met, bw: k.bw, how: k.how }; }
+      if (S.addons.climb) { rec.climbDay = !!climbedToday() || S.climbNext !== false; S.climbNext = !rec.climbDay; }
       S.history.push(rec);
       advanceRotation(c.day);
       if (S.ease && --S.ease.left <= 0) S.ease = null;
@@ -1186,6 +1237,7 @@
     const bw = bodyweight();
     const L = ['Workouts from Get F*ing Jacked!' + (S.profile.name ? ' (' + S.profile.name + ')' : '') + ', last ' + (days || 30) + ' days', ''];
     if (bw) L.push('Body weight: ' + bw + ' lb' + (S.weights.length > 1 ? ' (was ' + S.weights[0].lb + ' lb on ' + new Date(S.weights[0].date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ')' : ''), '');
+    const CL = S.climbs.filter((c) => new Date(c.date) >= since); if (CL.length) L.push('Bouldering: ' + CL.map((c) => new Date(c.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + c.mins + ' min').join(', ') + ' (not in the calories below)', '');
     for (const h of H) {
       const mins = h.minutes || Math.round(h.entries.reduce((a, e) => a + e.sets.length, 0) * 2.5);
       const k = h.kcal ? null : kcalFor(h), kcal = h.kcal || (k ? k.kcal : Math.round(mins * 5 * ((bw || 150) / 150)));
@@ -1224,7 +1276,7 @@
     get S() { return S; },
     setup, goal, schemeFor, order, itemFor, restFor, ownedDumbbells, canMachine, machineList, setMachine,
     save, EX, exInfo, e1rm, roundW, nudgeW, blockInfo, comeback, takeComeback, skipComeback, easing, timeCheck, trimOptions, trimSets, setWeek, nextWeekStart, nextDayType, blockedBy, allowed, generate, avoidedFor,
-    kcalFor, setSticking, lastBenchDay, addonBlocked, swapItem, swapOptions, swapTo, originalOf, revertSwap, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
+    climbState, climbedToday, climbStart, climbPause, climbLook, climbEnd, climbMs, climbLen, workoutMs, kcalFor, setSticking, lastBenchDay, addonBlocked, swapItem, swapOptions, swapTo, originalOf, revertSwap, startWorkout, finishWorkout, reportPain, dislike, unban, volume, rangeStart,
     strengthSeries, liftSeries, setsByGroup, weekStart, liftsTrained, GROUPS, WEEKLY_TARGET, sessionsFor, bestE1rm,
     exportJSON, importJSON, importFitbod: importHistory, importHistory, exportCSV, rackList, recovery, logWeight, bodyweight, standings, strengthScores, exportForClaude, LEVELS, localKey, summaryForClaude, banActive, reset() { localStorage.removeItem(KEY); S = null; },
   };

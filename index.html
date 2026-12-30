@@ -396,6 +396,30 @@ h2.dd-group{margin-top:30px;padding-top:22px;border-top:1px solid var(--line)}
 .back-card p{margin:0 0 10px;font-size:15px;line-height:1.45;color:var(--muted)}.back-card p b{color:var(--ink)}
 .back-card .btn-main{margin-top:6px}.back-row{display:flex;justify-content:space-between;gap:12px}.back-row .btn-link{width:auto;margin:6px 0 -8px;min-height:44px}
 .ease-note{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--panel);font-size:14px;color:var(--muted)}.ease-note b{color:var(--ink)}
+/* v4.16: the goal for every set, and cable steps */
+.goal{display:flex;align-items:center;gap:14px;margin-top:12px;padding:12px 12px 12px 14px;border-radius:12px;background:var(--panel2)}
+.goal-n{display:flex;flex-direction:column;align-items:center;min-width:56px;color:var(--pin-t)}.goal-n b{font:800 44px/.95 var(--display)}.goal-n span{font-size:13px;font-weight:700;text-align:center}
+.goal-t{flex:1;min-width:0;font-size:18px;font-weight:600;color:var(--ink)}.goal-t b{color:var(--pin-t);font-weight:800}.goal-t small{display:block;margin-top:2px;font-size:14px;font-weight:500;color:var(--soft);text-wrap:pretty}
+.goal-i{flex:none;align-self:flex-start;width:44px;height:44px;margin:-10px -10px 0 -8px;display:grid;place-items:center;font:italic 700 13px/1 Georgia,serif;color:var(--muted)}.goal-i::before{content:"";position:absolute;width:20px;height:20px;border:1.5px solid currentColor;border-radius:50%}
+.ex-meta .rp{color:var(--ink);font-weight:700}
+.mach-tip{display:flex;align-items:center;gap:12px;margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--panel2);font-size:14px;color:var(--soft)}.mach-tip b{display:block;color:var(--ink)}.mach-tip span{flex:1}.mach-tip .chip{flex:none;min-height:44px}
+/* v4.16: Climb Time */
+.cl-card{margin-top:16px;padding:16px;border-radius:18px;background:linear-gradient(150deg,color-mix(in srgb,var(--a2) 22%,var(--panel)),var(--panel) 70%);border:1px solid color-mix(in srgb,var(--a2) 45%,transparent)}
+.cl-card.quiet{background:var(--panel);border-color:var(--line)}.cl-card.quiet .btn-link{margin:4px 0 -8px;padding-left:56px;text-align:left}
+.cl-top{display:flex;gap:12px;align-items:center}.cl-card .ad-ic{background:linear-gradient(150deg,var(--a2),color-mix(in srgb,var(--a2) 55%,#000));color:#fff}
+.cl-top b{display:block;font:800 22px/1.05 var(--display)}.cl-top small{display:block;margin-top:3px;font-size:14px;color:var(--muted);font-weight:500}
+.cl-warn{margin:12px 0 0;font-size:14px;line-height:1.4;color:var(--soft)}.cl-log{color:var(--ink);font-weight:600}
+#climb{position:fixed;inset:0;z-index:45;background:#1b2127;color:#f4f2ee;display:flex;flex-direction:column;--ink:#f4f2ee;--muted:#b4bac1;--line:rgba(255,255,255,.28);--panel2:rgba(18,21,25,.62)}
+.cl-stage{position:relative;flex:1;min-height:0;margin-bottom:-44px;overflow:hidden}.cl-stage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+.cl-x{position:absolute;z-index:2;top:calc(var(--safe-t) + max(10px,var(--fade)));left:12px;width:44px;height:44px}
+.cl-panel{position:relative;flex:none;padding:44px 20px calc(18px + var(--safe-b));text-align:center;background:linear-gradient(transparent,#1b2127 44px)}
+.cl-step{font:800 24px/1.1 var(--display);text-wrap:balance}
+.cl-time{font:800 84px/1 var(--display);font-variant-numeric:tabular-nums;margin:4px 0 2px}#climb.pull .cl-time{color:#ffc93c}
+.cl-how{font-size:15px;line-height:1.35;color:var(--muted);min-height:41px;max-width:340px;margin:0 auto;text-wrap:balance}
+.cl-dots{display:flex;justify-content:center;gap:8px;margin-top:12px}.cl-dots i{width:22px;height:6px;border-radius:3px;background:rgba(255,255,255,.2)}.cl-dots i.on{background:#2fc79a}.cl-dots i.now{background:#ffc93c}
+.cl-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden;margin-top:12px}.cl-bar i{display:block;height:100%;background:#2fc79a;transform-origin:left;transform:scaleX(0)}
+.cl-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+@media (max-height:620px){.cl-time{font-size:62px}}
 /* v4.2 add-ons */
 .split-why{display:block;color:var(--muted);font-size:13px;font-weight:500;margin-top:3px;line-height:1.3}
 .addons{display:grid;gap:10px}
@@ -943,14 +967,14 @@ html.ios-app[data-mode=light] body::before{content:'';position:fixed;left:0;righ
 <nav class="tabs" id="tabs"></nav>
 <div id="detail"></div>
 <div id="overlay"></div>
-<script src="js/data.js?v=4.15.1"></script>
-<script src="js/exinfo.js?v=4.15.1"></script>
-<script src="js/figure.js?v=4.15.1"></script>
-<script src="js/mocap.js?v=4.15.1"></script>
-<script src="js/poses.js?v=4.15.1"></script>
-<script src="js/figure3d.js?v=4.15.1"></script>
-<script src="js/muscle3d.js?v=4.15.1"></script>
-<script src="js/engine.js?v=4.15.1"></script>
-<script src="js/app.js?v=4.15.1"></script>
+<script src="js/data.js?v=4.16.0"></script>
+<script src="js/exinfo.js?v=4.16.0"></script>
+<script src="js/figure.js?v=4.16.0"></script>
+<script src="js/mocap.js?v=4.16.0"></script>
+<script src="js/poses.js?v=4.16.0"></script>
+<script src="js/figure3d.js?v=4.16.0"></script>
+<script src="js/muscle3d.js?v=4.16.0"></script>
+<script src="js/engine.js?v=4.16.0"></script>
+<script src="js/app.js?v=4.16.0"></script>
 </body>
 </html>
