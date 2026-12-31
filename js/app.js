@@ -1403,7 +1403,7 @@
       <button class="btn-quiet btn-danger" data-act="reset">Erase everything and start over</button></div>` : ''}</div>
       <input type="file" id="filebk" accept=".json,application/json" hidden>
       <input type="file" id="filefb" accept=".csv,text/csv,text/plain" hidden>
-      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.16</div>
+      <div class="sub ver-tap" data-act="ver" style="margin:22px 4px 0;color:var(--dim)">Get F*ing Jacked! v4.16.1</div>
       <div class="sub" style="margin:6px 4px 0;color:var(--dim);font-size:12px;line-height:1.45">Muscle body adapted from <a href="https://github.com/Charleeh/ecorche" target="_blank" rel="noopener" style="color:inherit">Écorché</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener" style="color:inherit">CC BY-SA 4.0</a>. Based on BodyParts3D, © The Database Center for Life Science, CC BY 4.0, and Z-Anatomy by Gauthier Kervyn, CC BY-SA 4.0.</div>`;
       return;
     }

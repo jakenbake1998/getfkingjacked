@@ -397,10 +397,10 @@ h2.dd-group{margin-top:30px;padding-top:22px;border-top:1px solid var(--line)}
 .back-card .btn-main{margin-top:6px}.back-row{display:flex;justify-content:space-between;gap:12px}.back-row .btn-link{width:auto;margin:6px 0 -8px;min-height:44px}
 .ease-note{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--panel);font-size:14px;color:var(--muted)}.ease-note b{color:var(--ink)}
 /* v4.16: the goal for every set, and cable steps */
-.goal{display:flex;align-items:center;gap:14px;margin-top:12px;padding:12px 12px 12px 14px;border-radius:12px;background:var(--panel2)}
+.goal{position:relative;display:flex;align-items:center;gap:14px;margin-top:12px;padding:12px 12px 12px 14px;border-radius:12px;background:var(--panel2)}
 .goal-n{display:flex;flex-direction:column;align-items:center;min-width:56px;color:var(--pin-t)}.goal-n b{font:800 44px/.95 var(--display)}.goal-n span{font-size:13px;font-weight:700;text-align:center}
-.goal-t{flex:1;min-width:0;font-size:18px;font-weight:600;color:var(--ink)}.goal-t b{color:var(--pin-t);font-weight:800}.goal-t small{display:block;margin-top:2px;font-size:14px;font-weight:500;color:var(--soft);text-wrap:pretty}
-.goal-i{flex:none;align-self:flex-start;width:44px;height:44px;margin:-10px -10px 0 -8px;display:grid;place-items:center;font:italic 700 13px/1 Georgia,serif;color:var(--muted)}.goal-i::before{content:"";position:absolute;width:20px;height:20px;border:1.5px solid currentColor;border-radius:50%}
+.goal-t{flex:1;min-width:0;padding-right:14px;font-size:18px;font-weight:600;color:var(--ink)}.goal-t b{color:var(--pin-t);font-weight:800}.goal-t small{display:block;margin-top:2px;font-size:14px;font-weight:500;color:var(--soft);text-wrap:pretty}
+.goal-i{position:absolute;top:0;right:0;width:44px;height:44px;padding:0;font-size:0;color:var(--muted)}.goal-i::before{content:"i";position:absolute;top:7px;right:7px;box-sizing:border-box;width:16px;height:16px;border:1.25px solid currentColor;border-radius:50%;font:italic 700 10px/13.5px Georgia,serif;text-align:center}
 .ex-meta .rp{color:var(--ink);font-weight:700}
 .mach-tip{display:flex;align-items:center;gap:12px;margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--panel2);font-size:14px;color:var(--soft)}.mach-tip b{display:block;color:var(--ink)}.mach-tip span{flex:1}.mach-tip .chip{flex:none;min-height:44px}
 /* v4.16: Climb Time */
@@ -967,14 +967,14 @@ html.ios-app[data-mode=light] body::before{content:'';position:fixed;left:0;righ
 <nav class="tabs" id="tabs"></nav>
 <div id="detail"></div>
 <div id="overlay"></div>
-<script src="js/data.js?v=4.16.0"></script>
-<script src="js/exinfo.js?v=4.16.0"></script>
-<script src="js/figure.js?v=4.16.0"></script>
-<script src="js/mocap.js?v=4.16.0"></script>
-<script src="js/poses.js?v=4.16.0"></script>
-<script src="js/figure3d.js?v=4.16.0"></script>
-<script src="js/muscle3d.js?v=4.16.0"></script>
-<script src="js/engine.js?v=4.16.0"></script>
-<script src="js/app.js?v=4.16.0"></script>
+<script src="js/data.js?v=4.16.1"></script>
+<script src="js/exinfo.js?v=4.16.1"></script>
+<script src="js/figure.js?v=4.16.1"></script>
+<script src="js/mocap.js?v=4.16.1"></script>
+<script src="js/poses.js?v=4.16.1"></script>
+<script src="js/figure3d.js?v=4.16.1"></script>
+<script src="js/muscle3d.js?v=4.16.1"></script>
+<script src="js/engine.js?v=4.16.1"></script>
+<script src="js/app.js?v=4.16.1"></script>
 </body>
 </html>

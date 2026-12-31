@@ -1,5 +1,5 @@
 // Get F*ing Jacked offline cache. Bump VERSION when files change so phones pick up the update.
-const VERSION = 'gfj-v4.16.0';
+const VERSION = 'gfj-v4.16.1';
 const FILES = ['./', 'index.html', 'js/data.js', 'js/exinfo.js', 'js/figure.js', 'js/figure3d.js', 'js/mocap.js', 'js/poses.js', 'js/vendor/three.module.min.js', 'js/vendor/three.core.js', 'js/vendor/GLTFLoader.js', 'js/vendor/BufferGeometryUtils.js', 'js/vendor/SkeletonUtils.js', 'js/custom/body.js', 'js/custom/char.js', 'js/custom/face.js', 'js/custom/hair.js', 'js/custom/builder.js', 'js/custom/model.js', 'models/jake_v3.glb?v=1', 'models/muscles.glb?v=1', 'js/muscle3d.js', 'js/engine.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'img/splash/end.jpg', 'img/splash/first.jpg', 'img/splash/open.mp4', 'img/hair/male.webp', 'img/hair/female.webp'];
 // v4.15: big files that never change under the same address are copied from the last version instead of downloaded again.
 // If one ever does change, give it a new ?v= number (models) or a new name (vendor, video), here and where it is used.
